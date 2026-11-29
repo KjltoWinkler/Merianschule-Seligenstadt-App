@@ -1,0 +1,261 @@
+package de.kjltowinkler.msapp.data.schoolway
+
+import de.kjltowinkler.msapp.data.settings.SettingsRepository
+import de.kjltowinkler.msapp.data.storage.PlatformStorage
+import de.kjltowinkler.msapp.data.substitution.SubstitutionEntry
+import de.kjltowinkler.msapp.data.substitution.SubstitutionRepository
+import de.kjltowinkler.msapp.data.task.SimpleDate
+import de.kjltowinkler.msapp.data.task.SimpleTime
+import de.kjltowinkler.msapp.data.task.getCurrentTime
+import de.kjltowinkler.msapp.data.task.getTodayDate
+import de.kjltowinkler.msapp.data.timetable.TimetableDay
+import de.kjltowinkler.msapp.data.timetable.TimetableLesson
+import de.kjltowinkler.msapp.data.timetable.TimetableRepository
+import de.kjltowinkler.msapp.data.timetable.getInitialTimetableDay
+import de.kjltowinkler.msapp.util.PlatformNotifier
+
+/**
+ * Berechnet aus Stundenplan, Vertretungsplan, Gehzeit, Morgenroutine und RMV-Echtzeitdaten
+ * den konkreten morgendlichen Schulweg-Plan ("Wann aufstehen?", "Wann losgehen?", "Nächster Bus").
+ */
+object SchoolWayPlanner {
+
+    private const val KEY_LAST_DELAY_ALERT = "schoolway_last_delay_alert"
+    private const val DEFAULT_ESTIMATED_RIDE_MINUTES = 15
+
+    fun calculateMorningPlan(
+        config: SchoolWayConfig = SchoolWayRepository.currentConfig,
+        departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures,
+        today: SimpleDate = getTodayDate(),
+        now: SimpleTime = getCurrentTime()
+    ): SchoolWayMorningPlan {
+        val targetDay = getInitialTimetableDay(today = today, now = now)
+        val todayDay = mapDayOfWeekToTimetableDay(today.dayOfWeek)
+        val isToday = (targetDay == todayDay)
+        val targetDayLabel = if (isToday) "Heute" else "Morgen (${targetDay.shortName})"
+
+        val lessons = TimetableRepository.getLessonsForDay(targetDay).sortedBy { it.periodNumber }
+        val userClass = TimetableRepository.getEffectiveUserClass()
+        val substitutions = SubstitutionRepository.getInitialOrCachedEntries()
+
+        val cancelledPeriods = findCancelledPeriodsForDay(
+            substitutions = substitutions,
+            userClass = userClass,
+            targetDay = targetDay
+        )
+
+        val firstRawLesson = lessons.firstOrNull()
+        val firstActiveLesson = lessons.firstOrNull { it.periodNumber !in cancelledPeriods } ?: firstRawLesson
+
+        val isFirstPeriodCancelled = firstRawLesson != null &&
+            firstActiveLesson != null &&
+            firstRawLesson.periodNumber != firstActiveLesson.periodNumber
+
+        val firstLessonStartTime = firstActiveLesson?.timeRange
+            ?.substringBefore("-")
+            ?.trim()
+            ?.takeIf { parseMinutes(it) != null }
+            ?: "08:00"
+
+        val firstLessonSubject = firstActiveLesson?.let {
+            TimetableRepository.resolveSubjectName(it.subject)
+        } ?: "Unterricht"
+
+        val firstLessonMinutes = parseMinutes(firstLessonStartTime) ?: (8 * 60)
+        val nowMinutes = now.hour * 60 + now.minute
+
+        val recommendedBus = selectBestBus(
+            departures = departures,
+            firstLessonMinutes = firstLessonMinutes,
+            arrivalBufferMinutes = config.arrivalBufferMinutes,
+            nowMinutes = if (isToday) nowMinutes else null
+        )
+
+        val busDepMinutes = recommendedBus?.let { parseMinutes(it.effectiveTime) }
+        val leaveMinutes = busDepMinutes?.let { (it - config.walkingMinutes).mod(24 * 60) }
+        val wakeUpMinutes = leaveMinutes?.let { (it - config.morningRoutineMinutes).mod(24 * 60) }
+
+        val minutesUntilBus = if (isToday && busDepMinutes != null) {
+            (busDepMinutes - nowMinutes).takeIf { it >= -2 }?.coerceAtLeast(0)
+        } else {
+            null
+        }
+
+        val minutesUntilLeave = if (isToday && leaveMinutes != null) {
+            (leaveMinutes - nowMinutes).takeIf { it >= -2 }?.coerceAtLeast(0)
+        } else {
+            null
+        }
+
+        val delayMinutes = recommendedBus?.delayMinutes ?: 0
+        val isCancelled = recommendedBus?.cancelled == true
+        val hasDelay = delayMinutes > 0 || isCancelled
+
+        val statusMessage = when {
+            recommendedBus == null -> "Keine Live-Abfahrten geladen"
+            isCancelled -> "Bus ${recommendedBus.line} (${recommendedBus.plannedTime}) fällt aus!"
+            delayMinutes > 0 -> "+$delayMinutes Min. Verspätung (${recommendedBus.line})"
+            else -> "Pünktlich (${recommendedBus.line})"
+        }
+
+        return SchoolWayMorningPlan(
+            targetDayLabel = targetDayLabel,
+            firstLessonStartTime = firstLessonStartTime,
+            firstLessonSubject = firstLessonSubject,
+            isFirstPeriodCancelled = isFirstPeriodCancelled,
+            recommendedBus = recommendedBus,
+            leaveHomeTime = leaveMinutes?.let { formatMinutes(it) },
+            wakeUpTime = wakeUpMinutes?.let { formatMinutes(it) },
+            minutesUntilBus = minutesUntilBus,
+            minutesUntilLeave = minutesUntilLeave,
+            hasDelay = hasDelay,
+            delayMinutes = delayMinutes,
+            isCancelled = isCancelled,
+            statusMessage = statusMessage
+        )
+    }
+
+    /**
+     * Prüft nach einem RMV-Refresh, ob eine relevante Verspätung oder ein Ausfall vorliegt,
+     * und sendet bei aktivierten Verspätungs-Warnungen eine Benachrichtigung.
+     */
+    fun checkAndNotifyDelays(
+        departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures,
+        today: SimpleDate = getTodayDate()
+    ) {
+        if (!SettingsRepository.settings.delayWarningsEnabled) return
+        val relevant = departures.firstOrNull { !it.cancelled } ?: departures.firstOrNull() ?: return
+        val delayedOrCancelled = departures.firstOrNull { it.cancelled || it.delayMinutes >= 3 } ?: return
+
+        // Nur benachrichtigen, wenn der relevante nächste Bus betroffen ist
+        if (delayedOrCancelled != relevant && !relevant.cancelled && relevant.delayMinutes < 3) return
+
+        val alertKey = "${today.year}-${today.monthNumber}-${today.dayOfMonth}_${delayedOrCancelled.line}_${delayedOrCancelled.plannedTime}_${delayedOrCancelled.delayMinutes}_${delayedOrCancelled.cancelled}"
+        val lastAlert = PlatformStorage.getString(KEY_LAST_DELAY_ALERT)
+        if (lastAlert == alertKey) return
+
+        PlatformStorage.setString(KEY_LAST_DELAY_ALERT, alertKey)
+
+        val title = if (delayedOrCancelled.cancelled) {
+            "Bus ${delayedOrCancelled.line} fällt aus!"
+        } else {
+            "Bus ${delayedOrCancelled.line}: +${delayedOrCancelled.delayMinutes} Min. Verspätung"
+        }
+        val summary = if (delayedOrCancelled.cancelled) {
+            "Abfahrt ${delayedOrCancelled.plannedTime} ab ${delayedOrCancelled.stopName} entfällt."
+        } else {
+            "Neue Abfahrt: ${delayedOrCancelled.effectiveTime} Uhr (planmäßig ${delayedOrCancelled.plannedTime} Uhr)."
+        }
+
+        PlatformNotifier.sendNotification(
+            title = title,
+            summary = summary,
+            details = listOf(
+                "Haltestelle: ${delayedOrCancelled.stopName}",
+                "Richtung: ${delayedOrCancelled.direction}",
+                if (delayedOrCancelled.cancelled) "Bitte auf den nächsten Bus ausweichen."
+                else "Gehzeit: ${SchoolWayRepository.currentConfig.walkingMinutes} Min. einplanen."
+            )
+        )
+    }
+
+    private fun selectBestBus(
+        departures: List<RmvDepartureDto>,
+        firstLessonMinutes: Int,
+        arrivalBufferMinutes: Int,
+        nowMinutes: Int?
+    ): RmvDepartureDto? {
+        if (departures.isEmpty()) return null
+
+        val upcoming = if (nowMinutes != null) {
+            departures.filter {
+                val depMin = parseMinutes(it.effectiveTime) ?: return@filter false
+                depMin >= nowMinutes - 1
+            }
+        } else {
+            departures
+        }
+
+        val candidates = upcoming.ifEmpty { departures }
+        val activeCandidates = candidates.filter { !it.cancelled }.ifEmpty { candidates }
+
+        val targetArrivalMinutes = firstLessonMinutes - arrivalBufferMinutes
+        val bestForSchoolStart = activeCandidates
+            .filter { dep ->
+                val depMin = parseMinutes(dep.effectiveTime) ?: return@filter false
+                val arrMin = dep.arrivalTimeAtSchool?.let { parseMinutes(it) }
+                    ?: (depMin + (dep.tripDurationMinutes ?: DEFAULT_ESTIMATED_RIDE_MINUTES))
+                arrMin <= targetArrivalMinutes
+            }
+            .maxByOrNull { parseMinutes(it.effectiveTime) ?: 0 }
+
+        return bestForSchoolStart ?: activeCandidates.firstOrNull()
+    }
+
+    private fun findCancelledPeriodsForDay(
+        substitutions: List<SubstitutionEntry>,
+        userClass: String,
+        targetDay: TimetableDay
+    ): Set<Int> {
+        val result = mutableSetOf<Int>()
+        for (entry in substitutions) {
+            val matchesClass = entry.className.contains(userClass, ignoreCase = true) ||
+                userClass.contains(entry.className, ignoreCase = true)
+            if (!matchesClass) continue
+
+            val matchesDay = (entry.date.isBlank() && entry.dayLabel.isBlank()) ||
+                entry.dayLabel.contains(targetDay.displayName, ignoreCase = true) ||
+                entry.dayLabel.contains(targetDay.shortName, ignoreCase = true) ||
+                entry.date.contains(targetDay.displayName, ignoreCase = true) ||
+                entry.date.contains(targetDay.shortName, ignoreCase = true)
+            if (!matchesDay) continue
+
+            val isCancellation = entry.type.contains("Entfall", ignoreCase = true) ||
+                entry.details.contains("fällt aus", ignoreCase = true) ||
+                entry.details.contains("Entfall", ignoreCase = true) ||
+                entry.details.contains("Freistunde", ignoreCase = true)
+            if (!isCancellation) continue
+
+            val rangeMatch = Regex("""(\d+)\s*[-–]\s*(\d+)""").find(entry.period)
+            if (rangeMatch != null) {
+                val start = rangeMatch.groupValues[1].toIntOrNull()
+                val end = rangeMatch.groupValues[2].toIntOrNull()
+                if (start != null && end != null && start <= end) {
+                    for (p in start..end) result.add(p)
+                }
+            } else {
+                Regex("""\d+""").findAll(entry.period).forEach { m ->
+                    m.value.toIntOrNull()?.let { result.add(it) }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun mapDayOfWeekToTimetableDay(dayOfWeek: Int): TimetableDay? {
+        return when (dayOfWeek) {
+            1 -> TimetableDay.MONTAG
+            2 -> TimetableDay.DIENSTAG
+            3 -> TimetableDay.MITTWOCH
+            4 -> TimetableDay.DONNERSTAG
+            5 -> TimetableDay.FREITAG
+            else -> null
+        }
+    }
+
+    fun parseMinutes(timeText: String): Int? {
+        val clean = timeText.trim()
+        val match = Regex("""(\d{1,2}):(\d{2})""").find(clean) ?: return null
+        val h = match.groupValues[1].toIntOrNull() ?: return null
+        val m = match.groupValues[2].toIntOrNull() ?: return null
+        if (h !in 0..23 || m !in 0..59) return null
+        return h * 60 + m
+    }
+
+    fun formatMinutes(totalMinutes: Int): String {
+        val norm = totalMinutes.mod(24 * 60)
+        val h = (norm / 60).toString().padStart(2, '0')
+        val m = (norm % 60).toString().padStart(2, '0')
+        return "$h:$m"
+    }
+}

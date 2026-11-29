@@ -176,5 +176,6 @@ data class HealthStatusResponse(
         adminRoutes()
         adminWebPanel()
         appUpdateRoutes()
+        transitRoutes()
     }
 }

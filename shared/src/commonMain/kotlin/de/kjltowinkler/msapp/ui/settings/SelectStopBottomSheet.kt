@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.kjltowinkler.msapp.data.schoolway.SchoolWayRepository
 import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
+import de.kjltowinkler.msapp.util.GeoPoint
+import de.kjltowinkler.msapp.util.PlatformLocationProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import merianschuleseligenstadtapp.shared.generated.resources.*
 import org.jetbrains.compose.resources.painterResource
 import de.kjltowinkler.msapp.ui.components.handCursor
@@ -82,10 +85,65 @@ fun SelectStopBottomSheet(
             )
         )
     }
+    var selectedStartStopId by remember { mutableStateOf(config.morningStartStopId) }
+    var selectedEndStopId by remember { mutableStateOf(config.morningEndStopId) }
 
     val startFocusRequester = remember { FocusRequester() }
     val endFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    val recommendations = SchoolWayRepository.customRecommendations
+    val scope = rememberCoroutineScope()
+    var userLocation by remember { mutableStateOf<GeoPoint?>(null) }
+    var hasLocationPermission by remember { mutableStateOf(PlatformLocationProvider.hasLocationPermission()) }
+    var nearbyStops by remember {
+        mutableStateOf<List<de.kjltowinkler.msapp.data.schoolway.RmvStopDto>>(emptyList())
+    }
+    var remoteStops by remember {
+        mutableStateOf<List<de.kjltowinkler.msapp.data.schoolway.RmvStopDto>>(emptyList())
+    }
+    var isSearchingStops by remember { mutableStateOf(false) }
+
+    suspend fun loadNearbyFromGps() {
+        isSearchingStops = true
+        val loc = PlatformLocationProvider.getCurrentLocation()
+        if (loc != null) {
+            userLocation = loc
+            val res = de.kjltowinkler.msapp.data.backend.BackendApiClient.getNearbyTransitStops(loc.lat, loc.lon)
+            res.onSuccess { response ->
+                nearbyStops = response.stops
+            }
+        }
+        isSearchingStops = false
+    }
+
+    LaunchedEffect(hasLocationPermission) {
+        if (hasLocationPermission) {
+            loadNearbyFromGps()
+        }
+    }
+
+    val activeQuery = if (isStart) startStopTextFieldValue.text else endStopTextFieldValue.text
+
+    LaunchedEffect(activeQuery, userLocation) {
+        val q = activeQuery.trim()
+        if (q.length < 2) {
+            remoteStops = emptyList()
+            isSearchingStops = false
+            return@LaunchedEffect
+        }
+        delay(300)
+        isSearchingStops = true
+        val res = de.kjltowinkler.msapp.data.backend.BackendApiClient.searchTransitStops(
+            query = q,
+            lat = userLocation?.lat,
+            lon = userLocation?.lon
+        )
+        res.onSuccess { response ->
+            remoteStops = response.stops
+        }
+        isSearchingStops = false
+    }
 
     LaunchedEffect(Unit) {
         delay(150)
@@ -105,8 +163,6 @@ fun SelectStopBottomSheet(
         } catch (_: Exception) {
         }
     }
-
-    val recommendations = SchoolWayRepository.customRecommendations
 
     // Exakte Figma-Farben aus settings#einstiegsheet.png & settings#zielstellesheet.png
     val sheetContainerColor = if (useMaterialYou) {
@@ -161,7 +217,12 @@ fun SelectStopBottomSheet(
 
     ModalBottomSheet(
         onDismissRequest = {
-            SchoolWayRepository.updateMorningStops(startStopTextFieldValue.text, endStopTextFieldValue.text)
+            SchoolWayRepository.updateMorningStops(
+                startStop = startStopTextFieldValue.text,
+                endStop = endStopTextFieldValue.text,
+                startStopId = selectedStartStopId,
+                endStopId = selectedEndStopId
+            )
             onDismissRequest()
         },
         sheetState = sheetState,
@@ -207,7 +268,12 @@ fun SelectStopBottomSheet(
 
                 IconButton(
                     onClick = {
-                        SchoolWayRepository.updateMorningStops(startStopTextFieldValue.text, endStopTextFieldValue.text)
+                        SchoolWayRepository.updateMorningStops(
+                            startStop = startStopTextFieldValue.text,
+                            endStop = endStopTextFieldValue.text,
+                            startStopId = selectedStartStopId,
+                            endStopId = selectedEndStopId
+                        )
                         onDismissRequest()
                     },
                     modifier = Modifier
@@ -393,24 +459,91 @@ fun SelectStopBottomSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // --- EMPFEHLUNGEN SEKTION ---
-            Text(
-                text = "Empfehlungen",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = textPrimary
-                ),
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+            // --- EMPFEHLUNGEN / RMV-SUCHE / IN DEINER NÄHE ---
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val sectionTitle = when {
+                    remoteStops.isNotEmpty() -> "Gefundene Haltestellen"
+                    nearbyStops.isNotEmpty() -> "In deiner Nähe"
+                    else -> "Empfehlungen"
+                }
+                Text(
+                    text = sectionTitle,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = textPrimary
+                    )
+                )
+                if (isSearchingStops) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = activeAccent
+                    )
+                }
+            }
 
-            // Liste der Empfehlungen mit Trennlinien
+            if (!hasLocationPermission && remoteStops.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(pillBackground)
+                        .clickable {
+                            PlatformLocationProvider.requestLocationPermission { granted ->
+                                hasLocationPermission = granted
+                                if (granted) {
+                                    scope.launch { loadNearbyFromGps() }
+                                }
+                            }
+                        }
+                        .handCursor()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Standort für Haltestellen in deiner Nähe aktivieren",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = activeAccent,
+                            fontSize = 13.sp
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Aktivieren",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = activeAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            }
+
+            val displayedStops = when {
+                remoteStops.isNotEmpty() -> remoteStops
+                nearbyStops.isNotEmpty() -> nearbyStops
+                else -> recommendations.map {
+                    de.kjltowinkler.msapp.data.schoolway.RmvStopDto(id = "", extId = "", name = it)
+                }
+            }
+
+            // Liste der Haltestellen mit Trennlinien
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 240.dp)
             ) {
-                itemsIndexed(recommendations) { index, stopName ->
+                itemsIndexed(displayedStops) { index, stop ->
+                    val stopName = stop.name
+                    val stopId = stop.extId.ifBlank { stop.id }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -418,12 +551,16 @@ fun SelectStopBottomSheet(
                                 if (isStart) {
                                     SchoolWayRepository.updateMorningStops(
                                         startStop = stopName,
-                                        endStop = endStopTextFieldValue.text
+                                        endStop = endStopTextFieldValue.text,
+                                        startStopId = stopId,
+                                        endStopId = selectedEndStopId
                                     )
                                 } else {
                                     SchoolWayRepository.updateMorningStops(
                                         startStop = startStopTextFieldValue.text,
-                                        endStop = stopName
+                                        endStop = stopName,
+                                        startStopId = selectedStartStopId,
+                                        endStopId = stopId
                                     )
                                 }
                                 onDismissRequest()
@@ -451,11 +588,29 @@ fun SelectStopBottomSheet(
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = activeAccent
-                            )
+                            ),
+                            modifier = Modifier.weight(1f)
                         )
+
+                        stop.distanceMeters?.let { dist ->
+                            val distLabel = if (dist < 1000) {
+                                "$dist m"
+                            } else {
+                                val kmTenths = (dist / 100)
+                                "${kmTenths / 10}.${kmTenths % 10} km"
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = distLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = textSecondary,
+                                    fontSize = 12.5.sp
+                                )
+                            )
+                        }
                     }
 
-                    if (index < recommendations.size - 1) {
+                    if (index < displayedStops.size - 1) {
                         HorizontalDivider(
                             thickness = 0.8.dp,
                             color = dividerColor

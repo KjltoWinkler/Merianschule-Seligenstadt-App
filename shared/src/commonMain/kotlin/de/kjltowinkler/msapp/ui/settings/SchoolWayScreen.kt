@@ -58,6 +58,7 @@ fun SchoolWayScreen(
     val config = SchoolWayRepository.currentConfig
     var activeStopSheet by remember { mutableStateOf<StopSelectionTarget?>(null) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showBusLineDialog by remember { mutableStateOf(false) }
 
     // Bei geöffnetem Dropdown-Menü schließt die Zurück-Geste dieses Menü
     PredictiveBackContainer(
@@ -189,6 +190,11 @@ fun SchoolWayScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // --- LIVE-VORSCHAU: Nächster Bus, Losgehen & Aufstehen ---
+            SchoolWayLiveCard(useMaterialYou = useMaterialYou)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             // --- BEREICH 1: Hinfahrt (Morgens) ---
             Text(
                 text = "Hinfahrt (Morgens)",
@@ -224,6 +230,17 @@ fun SchoolWayScreen(
                         titleColor = textPrimary,
                         subtitleColor = textSecondary,
                         onClick = { activeStopSheet = StopSelectionTarget.END }
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = dividerColor)
+
+                    // Item 3: Buslinie (z. B. OF-85, oder leer für alle)
+                    SchoolWayItemRow(
+                        title = "Bevorzugte Buslinie",
+                        subtitle = config.busLine.ifBlank { "Alle RMV-Linien anzeigen" },
+                        titleColor = textPrimary,
+                        subtitleColor = textSecondary,
+                        onClick = { showBusLineDialog = true }
                     )
                 }
             }
@@ -350,8 +367,154 @@ fun SchoolWayScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // --- BEREICH 3: Morgenroutine & Aufstehzeit ---
+            Text(
+                text = "Morgenroutine & Wecker",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = categoryHeaderColor
+                ),
+                modifier = Modifier.padding(start = 8.dp, bottom = 10.dp, top = 4.dp)
+            )
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBackground,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                ) {
+                    Text(
+                        text = "Zeit zum Fertigmachen",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = textPrimary
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "${config.morningRoutineMinutes} Min. vor dem Losgehen aufstehen",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = textSecondary,
+                            lineHeight = 21.sp
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (config.morningRoutineMinutes > 15) {
+                                    SchoolWayRepository.updateMorningRoutineMinutes(config.morningRoutineMinutes - 5)
+                                }
+                            },
+                            enabled = config.morningRoutineMinutes > 15,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_remove),
+                                contentDescription = "Morgenroutine verringern",
+                                tint = if (config.morningRoutineMinutes > 15) accentColor else accentColor.copy(alpha = 0.38f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        StepsSlider(
+                            value = config.morningRoutineMinutes,
+                            onValueChange = { SchoolWayRepository.updateMorningRoutineMinutes(it) },
+                            activeColor = accentColor,
+                            inactiveColor = sliderTrackInactive,
+                            cardBackground = cardBackground,
+                            minValue = 15,
+                            maxValue = 90,
+                            stepSize = 5,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        )
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        IconButton(
+                            onClick = {
+                                if (config.morningRoutineMinutes < 90) {
+                                    SchoolWayRepository.updateMorningRoutineMinutes(config.morningRoutineMinutes + 5)
+                                }
+                            },
+                            enabled = config.morningRoutineMinutes < 90,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_add),
+                                contentDescription = "Morgenroutine erhöhen",
+                                tint = if (config.morningRoutineMinutes < 90) accentColor else accentColor.copy(alpha = 0.38f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(32.dp))
         }
+    }
+
+    if (showBusLineDialog) {
+        var lineInput by remember(config.busLine) { mutableStateOf(config.busLine) }
+        AlertDialog(
+            onDismissRequest = { showBusLineDialog = false },
+            title = { Text("Buslinie festlegen") },
+            text = {
+                Column {
+                    Text(
+                        text = "Gib z. B. OF-85 ein oder lasse das Feld leer, um alle Busse an deiner Haltestelle anzuzeigen.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = lineInput,
+                        onValueChange = { lineInput = it },
+                        label = { Text("Linie (z. B. OF-85)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        SchoolWayRepository.updateBusLine(lineInput)
+                        showBusLineDialog = false
+                    }
+                ) {
+                    Text("Speichern")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBusLineDialog = false }) {
+                    Text("Abbrechen")
+                }
+            }
+        )
     }
 
     // --- BOTTOM SHEET BEIM KLICK AUF "Einstiegshaltestelle" ODER "Zielhaltestelle" (settings#einstiegsheet.png) ---
@@ -422,28 +585,36 @@ private fun StepsSlider(
     activeColor: Color,
     inactiveColor: Color,
     cardBackground: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    minValue: Int = 1,
+    maxValue: Int = 10,
+    stepSize: Int = 1
 ) {
+    val totalSteps = ((maxValue - minValue) / stepSize).coerceAtLeast(1)
+    val snapValue: (Float) -> Int = { raw ->
+        val stepped = minValue + kotlin.math.round((raw - minValue) / stepSize) * stepSize
+        stepped.toInt().coerceIn(minValue, maxValue)
+    }
+
     val sliderState = rememberSliderState(
-        value = value.toFloat(),
-        // 8 Schritte zwischen Endpunkten 1 und 10 -> diskrete Werte: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
-        steps = 8,
-        valueRange = 1f..10f
+        value = value.coerceIn(minValue, maxValue).toFloat(),
+        steps = (totalSteps - 1).coerceAtLeast(0),
+        valueRange = minValue.toFloat()..maxValue.toFloat()
     )
     sliderState.onValueChangeFinished = {
-        onValueChange(kotlin.math.round(sliderState.value).toInt())
+        onValueChange(snapValue(sliderState.value))
     }
 
     LaunchedEffect(value) {
-        if (kotlin.math.abs(sliderState.value - value.toFloat()) >= 0.5f) {
-            sliderState.value = value.toFloat()
+        if (kotlin.math.abs(sliderState.value - value.toFloat()) >= stepSize / 2f) {
+            sliderState.value = value.coerceIn(minValue, maxValue).toFloat()
         }
     }
 
     LaunchedEffect(sliderState.value) {
-        val rounded = kotlin.math.round(sliderState.value).toInt()
-        if (rounded != value) {
-            onValueChange(rounded)
+        val snapped = snapValue(sliderState.value)
+        if (snapped != value) {
+            onValueChange(snapped)
         }
     }
 
@@ -541,10 +712,10 @@ private fun StepsSlider(
                     drawPath(inactivePath, color = inactiveColor)
                 }
 
-                // 3. Diskrete Stop-Ticks für Gehzeit-Stufen (nur auf der rechten/inaktiven Seite)
+                // 3. Diskrete Stop-Ticks für Slider-Stufen (nur auf der rechten/inaktiven Seite)
                 val tickRadius = 2.dp.toPx()
-                for (step in 0..9) {
-                    val stepFraction = step / 9f
+                for (step in 0..totalSteps) {
+                    val stepFraction = step / totalSteps.toFloat()
                     val tickX = totalWidth * stepFraction
 
                     // Punkte links vom Regler/Thumb sowie im Thumb-Gap nicht zeichnen

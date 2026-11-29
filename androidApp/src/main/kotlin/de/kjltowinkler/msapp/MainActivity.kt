@@ -10,6 +10,16 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    private var pendingLocationCallback: ((Boolean) -> Unit)? = null
+    private val locationPermissionLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        pendingLocationCallback?.invoke(granted)
+        pendingLocationCallback = null
+    }
+
     override fun attachBaseContext(newBase: android.content.Context) {
         val config = android.content.res.Configuration(newBase.resources.configuration)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -37,6 +47,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         de.kjltowinkler.msapp.util.AppContextProvider.init(this)
+        de.kjltowinkler.msapp.util.PlatformLocationProvider.permissionRequester = { callback ->
+            pendingLocationCallback = callback
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    android.Manifest.permission.ACCESS_FINE_LOCATION,
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
         de.kjltowinkler.msapp.data.wear.PlatformWearPairing.startListening()
         de.kjltowinkler.msapp.worker.SubstitutionWorkScheduler.schedulePeriodicSync(this)
 

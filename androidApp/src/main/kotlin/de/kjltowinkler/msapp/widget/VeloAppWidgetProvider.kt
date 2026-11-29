@@ -10,7 +10,12 @@ import android.os.Build
 import android.widget.RemoteViews
 import de.kjltowinkler.msapp.MainActivity
 import de.kjltowinkler.msapp.R
+import de.kjltowinkler.msapp.data.schoolway.SchoolWayPlanner
 import de.kjltowinkler.msapp.data.schoolway.SchoolWayRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import de.kjltowinkler.msapp.data.task.getCurrentTime
 import de.kjltowinkler.msapp.data.task.getTodayDate
 import de.kjltowinkler.msapp.data.timetable.TimetableDay
@@ -45,11 +50,32 @@ class VeloAppWidgetProvider : AppWidgetProvider() {
             for (widgetId in allWidgetIds) {
                 updateAppWidget(context, appWidgetManager, widgetId)
             }
+            refreshInBackground(context, appWidgetManager, allWidgetIds)
         }
     }
 
     companion object {
         const val ACTION_REFRESH = "de.kjltowinkler.msapp.widget.ACTION_REFRESH"
+        private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private fun refreshInBackground(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            widgetIds: IntArray
+        ) {
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            val isMorning = hour < 13
+            widgetScope.launch {
+                try {
+                    SchoolWayRepository.refreshDepartures(isMorningDirection = isMorning)
+                    SchoolWayPlanner.checkAndNotifyDelays()
+                    for (widgetId in widgetIds) {
+                        updateAppWidget(context, appWidgetManager, widgetId)
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        }
 
         fun updateAppWidget(
             context: Context,
@@ -134,27 +160,59 @@ class VeloAppWidgetProvider : AppWidgetProvider() {
             // 5. Schulweg / ÖPNV-Daten ermitteln
             try {
                 val config = SchoolWayRepository.currentConfig
-                val busLine = config.busLine.ifBlank { "OF-85" }
+                val departures = SchoolWayRepository.liveDepartures
+                val isMorning = hour < 13
+                val plan = SchoolWayPlanner.calculateMorningPlan(
+                    config = config,
+                    departures = departures
+                )
+                val nextBus = if (isMorning) {
+                    plan.recommendedBus ?: departures.firstOrNull()
+                } else {
+                    departures.firstOrNull { !it.cancelled } ?: departures.firstOrNull()
+                }
+
+                val busLine = nextBus?.line?.ifBlank { null } ?: config.busLine.ifBlank { "OF-85" }
                 views.setTextViewText(R.id.widget_bus_line, busLine)
 
-                val isMorning = hour < 13
                 if (isMorning) {
                     views.setTextViewText(R.id.widget_bus_stop, "Zur Schule")
-                    val start = config.morningStartStop.substringAfterLast(" ").ifBlank { config.morningStartStop }
-                    views.setTextViewText(R.id.widget_bus_detail, "Ab $start • Gehzeit: ${config.walkingMinutes} Min.")
+                    val leaveText = plan.leaveHomeTime?.let { "Los $it" }
+                        ?: config.morningStartStop.substringAfterLast(" ")
+                    val wakeText = plan.wakeUpTime?.let { " • Wecker $it" } ?: ""
+                    views.setTextViewText(R.id.widget_bus_detail, "$leaveText$wakeText")
 
-                    // Countdown: Nächste Abfahrt alle 20 Minuten
-                    val interval = 20
-                    val minutesUntil = interval - (minute % interval)
-                    views.setTextViewText(R.id.widget_bus_countdown, "in $minutesUntil min")
+                    val countdownText = when {
+                        nextBus == null -> "Tippen für Live"
+                        nextBus.cancelled -> "Ausfall!"
+                        plan.minutesUntilBus != null -> {
+                            val delayTag = if (nextBus.delayMinutes > 0) " (+${nextBus.delayMinutes}')" else ""
+                            "in ${plan.minutesUntilBus} min$delayTag"
+                        }
+                        else -> {
+                            val delayTag = if (nextBus.delayMinutes > 0) " (+${nextBus.delayMinutes}')" else ""
+                            "${nextBus.effectiveTime}$delayTag"
+                        }
+                    }
+                    views.setTextViewText(R.id.widget_bus_countdown, countdownText)
                 } else {
                     views.setTextViewText(R.id.widget_bus_stop, "Nach Hause")
                     val end = config.afternoonEndStop.substringAfterLast(" ").ifBlank { config.afternoonEndStop }
-                    views.setTextViewText(R.id.widget_bus_detail, "Nach $end • Gehzeit: ${config.walkingMinutes} Min.")
+                    views.setTextViewText(R.id.widget_bus_detail, "Nach $end • ${config.walkingMinutes} Min. Weg")
 
-                    val interval = 20
-                    val minutesUntil = interval - (minute % interval)
-                    views.setTextViewText(R.id.widget_bus_countdown, "in $minutesUntil min")
+                    val nowMinutes = hour * 60 + minute
+                    val busMinutes = nextBus?.let { SchoolWayPlanner.parseMinutes(it.effectiveTime) }
+                    val minutesUntil = busMinutes?.let { (it - nowMinutes).takeIf { d -> d >= 0 } }
+                    val countdownText = when {
+                        nextBus == null -> "Tippen für Live"
+                        nextBus.cancelled -> "Ausfall!"
+                        minutesUntil != null -> {
+                            val delayTag = if (nextBus.delayMinutes > 0) " (+${nextBus.delayMinutes}')" else ""
+                            "in $minutesUntil min$delayTag"
+                        }
+                        else -> "${nextBus.effectiveTime}"
+                    }
+                    views.setTextViewText(R.id.widget_bus_countdown, countdownText)
                 }
             } catch (_: Throwable) {
                 views.setTextViewText(R.id.widget_bus_line, "Bus")

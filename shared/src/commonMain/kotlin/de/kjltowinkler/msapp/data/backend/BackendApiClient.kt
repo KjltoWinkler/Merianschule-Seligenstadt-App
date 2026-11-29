@@ -829,4 +829,69 @@ object BackendApiClient {
         }
         return response.status == HttpStatusCode.OK
     }
+
+    // ==========================================
+    // RMV / SCHULWEG TRANSIT ENDPOINTS
+    // ==========================================
+
+    suspend fun searchTransitStops(
+        query: String,
+        lat: Double? = null,
+        lon: Double? = null
+    ): Result<de.kjltowinkler.msapp.data.schoolway.RmvStopSearchResponse> = runCatching {
+        val response = client.get("$serverUrl/api/transit/stops") {
+            parameter("q", query)
+            if (lat != null) parameter("lat", lat)
+            if (lon != null) parameter("lon", lon)
+            header(io.ktor.http.HttpHeaders.CacheControl, "no-cache")
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<de.kjltowinkler.msapp.data.schoolway.RmvStopSearchResponse>(body)
+        } else {
+            error("Haltestellensuche fehlgeschlagen (HTTP ${response.status.value}): $body")
+        }
+    }
+
+    suspend fun getNearbyTransitStops(
+        lat: Double,
+        lon: Double,
+        radius: Int = 2000
+    ): Result<de.kjltowinkler.msapp.data.schoolway.RmvStopSearchResponse> = runCatching {
+        val response = client.get("$serverUrl/api/transit/nearby") {
+            parameter("lat", lat)
+            parameter("lon", lon)
+            parameter("radius", radius)
+            header(io.ktor.http.HttpHeaders.CacheControl, "no-cache")
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<de.kjltowinkler.msapp.data.schoolway.RmvStopSearchResponse>(body)
+        } else {
+            error("Nahe Haltestellen konnten nicht geladen werden (HTTP ${response.status.value}): $body")
+        }
+    }
+
+    suspend fun getTransitDepartures(
+        stopId: String = "",
+        stopName: String,
+        destName: String = "",
+        line: String = "",
+        duration: Int = 90
+    ): Result<de.kjltowinkler.msapp.data.schoolway.RmvDeparturesResponse> = runCatching {
+        val response = client.get("$serverUrl/api/transit/departures") {
+            if (stopId.isNotBlank()) parameter("stopId", stopId)
+            parameter("stopName", stopName)
+            if (destName.isNotBlank()) parameter("destName", destName)
+            if (line.isNotBlank()) parameter("line", line)
+            parameter("duration", duration)
+            header(io.ktor.http.HttpHeaders.CacheControl, "no-cache")
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<de.kjltowinkler.msapp.data.schoolway.RmvDeparturesResponse>(body)
+        } else {
+            error("RMV-Abfahrten konnten nicht geladen werden (HTTP ${response.status.value}): $body")
+        }
+    }
 }
