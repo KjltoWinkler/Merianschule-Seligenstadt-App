@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -332,8 +333,20 @@ fun MobileHomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        val hasFullscreenOverlay = showNeuigkeitenScreen || selectedArticleItem != null || showFullscreenSchoolWayMap
+        val homeBackgroundScale by animateFloatAsState(
+            targetValue = if (hasFullscreenOverlay) 0.95f else 1f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+            label = "HomeBackgroundScale"
+        )
+
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = homeBackgroundScale
+                    scaleY = homeBackgroundScale
+                },
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = {
                 SnackbarHost(
@@ -903,9 +916,12 @@ fun MobileHomeScreen(
                 animationSpec = tween(300, easing = FastOutSlowInEasing)
             ) + fadeIn(animationSpec = tween(200)),
             exit = slideOutHorizontally(
-                targetOffsetX = { it },
-                animationSpec = tween(250, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(150))
+                targetOffsetX = { it / 3 },
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + scaleOut(
+                targetScale = 0.90f,
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(220))
         ) {
             PredictiveBackContainer(
                 enabled = showNeuigkeitenScreen && !showCreateNewsDialog,
@@ -928,9 +944,12 @@ fun MobileHomeScreen(
                 animationSpec = tween(300, easing = FastOutSlowInEasing)
             ) + fadeIn(animationSpec = tween(200)),
             exit = slideOutHorizontally(
-                targetOffsetX = { it },
-                animationSpec = tween(250, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(150))
+                targetOffsetX = { it / 3 },
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + scaleOut(
+                targetScale = 0.90f,
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(220))
         ) {
             selectedArticleItem?.let { article ->
                 PredictiveBackContainer(
@@ -956,9 +975,12 @@ fun MobileHomeScreen(
                 animationSpec = tween(300, easing = FastOutSlowInEasing)
             ) + fadeIn(animationSpec = tween(200)),
             exit = slideOutHorizontally(
-                targetOffsetX = { it },
-                animationSpec = tween(250, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(150))
+                targetOffsetX = { it / 3 },
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + scaleOut(
+                targetScale = 0.90f,
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(220))
         ) {
             PredictiveBackContainer(
                 enabled = showFullscreenSchoolWayMap,

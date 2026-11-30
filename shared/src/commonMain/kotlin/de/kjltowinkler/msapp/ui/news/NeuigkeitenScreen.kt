@@ -33,6 +33,7 @@ import de.kjltowinkler.msapp.data.backend.BackendApiClient
 import de.kjltowinkler.msapp.data.news.CreateNewsRequest
 import de.kjltowinkler.msapp.data.news.NewsItem
 import de.kjltowinkler.msapp.data.news.NewsRepository
+import de.kjltowinkler.msapp.ui.components.PredictiveBackContainer
 import de.kjltowinkler.msapp.data.news.NewsType
 import de.kjltowinkler.msapp.data.task.getCurrentEpochMillis
 import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
@@ -336,17 +337,26 @@ fun NeuigkeitenScreen(
             animationSpec = tween(300, easing = FastOutSlowInEasing)
         ) + fadeIn(animationSpec = tween(200)),
         exit = slideOutHorizontally(
-            targetOffsetX = { it },
-            animationSpec = tween(250, easing = FastOutSlowInEasing)
-        ) + fadeOut(animationSpec = tween(150))
+            targetOffsetX = { it / 3 },
+            animationSpec = tween(280, easing = FastOutSlowInEasing)
+        ) + scaleOut(
+            targetScale = 0.90f,
+            animationSpec = tween(280, easing = FastOutSlowInEasing)
+        ) + fadeOut(animationSpec = tween(220))
     ) {
         selectedNewsItem?.let { item ->
-            NewsArticleScreen(
-                item = item,
-                articles = newsList,
-                onBackClicked = { selectedNewsItem = null },
+            PredictiveBackContainer(
+                enabled = true,
+                onBack = { selectedNewsItem = null },
                 modifier = Modifier.fillMaxSize()
-            )
+            ) {
+                NewsArticleScreen(
+                    item = item,
+                    articles = newsList,
+                    onBackClicked = { selectedNewsItem = null },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 
