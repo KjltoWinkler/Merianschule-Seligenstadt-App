@@ -21,6 +21,7 @@ import de.kjltowinkler.msapp.util.PlatformNotifier
 object SchoolWayPlanner {
 
     private const val KEY_LAST_DELAY_ALERT = "schoolway_last_delay_alert"
+    private const val KEY_LAST_RELAXED_DISMISSAL = "schoolway_last_relaxed_dismissal"
     private const val DEFAULT_ESTIMATED_RIDE_MINUTES = 15
 
     fun calculateMorningPlan(
@@ -123,7 +124,7 @@ object SchoolWayPlanner {
         departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures,
         today: SimpleDate = getTodayDate()
     ) {
-        if (!SettingsRepository.settings.delayWarningsEnabled) return
+        if (!SettingsRepository.settings.schoolWayEnabled || !SettingsRepository.settings.delayWarningsEnabled) return
         val relevant = departures.firstOrNull { !it.cancelled } ?: departures.firstOrNull() ?: return
         val delayedOrCancelled = departures.firstOrNull { it.cancelled || it.delayMinutes >= 3 } ?: return
 
@@ -155,6 +156,80 @@ object SchoolWayPlanner {
                 "Richtung: ${delayedOrCancelled.direction}",
                 if (delayedOrCancelled.cancelled) "Bitte auf den nächsten Bus ausweichen."
                 else "Gehzeit: ${SchoolWayRepository.currentConfig.walkingMinutes} Min. einplanen."
+            )
+        )
+    }
+
+    /**
+     * Prüft rund um den heutigen Schulschluss, wann der nächste erreichbare Bus abfährt
+     * und sendet bei aktiviertem „Entspannter Schulschluss“ einen smarten Gehzeit-Hinweis.
+     */
+    fun checkAndNotifyRelaxedDismissal(
+        departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures,
+        today: SimpleDate = getTodayDate(),
+        now: SimpleTime = getCurrentTime()
+    ) {
+        val settings = SettingsRepository.settings
+        if (!settings.schoolWayEnabled || !settings.relaxedDismissalEnabled) return
+
+        val todayDay = mapDayOfWeekToTimetableDay(today.dayOfWeek) ?: return
+        val lessons = TimetableRepository.getLessonsForDay(todayDay).sortedBy { it.periodNumber }
+        if (lessons.isEmpty()) return
+
+        val userClass = TimetableRepository.getEffectiveUserClass()
+        val substitutions = SubstitutionRepository.getInitialOrCachedEntries()
+        val cancelledPeriods = findCancelledPeriodsForDay(
+            substitutions = substitutions,
+            userClass = userClass,
+            targetDay = todayDay
+        )
+
+        val lastActiveLesson = lessons.lastOrNull { it.periodNumber !in cancelledPeriods } ?: return
+        val endTimeStr = lastActiveLesson.timeRange.substringAfter("-").trim()
+        val lastLessonEndMinutes = parseMinutes(endTimeStr) ?: return
+        val nowMinutes = now.hour * 60 + now.minute
+
+        // Nur im Zeitfenster rund um den Schulschluss (20 Min. vorher bis 25 Min. danach) benachrichtigen
+        if (nowMinutes !in (lastLessonEndMinutes - 20)..(lastLessonEndMinutes + 25)) return
+
+        val config = SchoolWayRepository.currentConfig
+        val earliestReachable = maxOf(lastLessonEndMinutes, nowMinutes) + config.walkingMinutes
+        val nextBus = departures
+            .filter { !it.cancelled }
+            .mapNotNull { dep ->
+                val depMin = parseMinutes(dep.effectiveTime) ?: return@mapNotNull null
+                if (depMin >= earliestReachable) dep to depMin else null
+            }
+            .minByOrNull { it.second }
+            ?: return
+
+        val (bus, busMinutes) = nextBus
+        val leaveSchoolMinutes = busMinutes - config.walkingMinutes
+        val bufferMinutes = leaveSchoolMinutes - lastLessonEndMinutes
+
+        val alertKey = "${today.year}-${today.monthNumber}-${today.dayOfMonth}_${bus.line}_${bus.plannedTime}_${bus.delayMinutes}"
+        if (PlatformStorage.getString(KEY_LAST_RELAXED_DISMISSAL) == alertKey) return
+        PlatformStorage.setString(KEY_LAST_RELAXED_DISMISSAL, alertKey)
+
+        val delaySuffix = if (bus.delayMinutes > 0) " (+${bus.delayMinutes} Min.)" else ""
+        val title = if (bufferMinutes >= 5) {
+            "Entspannter Schulschluss"
+        } else {
+            "Bus nach Schulschluss: ${bus.line} um ${bus.effectiveTime} Uhr"
+        }
+        val summary = if (bufferMinutes >= 5) {
+            "Bus ${bus.line} fährt um ${bus.effectiveTime} Uhr$delaySuffix (${bufferMinutes} Min. Zeit nach dem Gong)."
+        } else {
+            "Direkt nach Schulschluss ($endTimeStr Uhr) losgehen (${config.walkingMinutes} Min. Fußweg)."
+        }
+
+        PlatformNotifier.sendNotification(
+            title = title,
+            summary = summary,
+            details = listOf(
+                "Schulende: $endTimeStr Uhr (${TimetableRepository.resolveSubjectName(lastActiveLesson.subject)})",
+                "Abfahrt ab ${bus.stopName}: ${bus.effectiveTime} Uhr$delaySuffix",
+                "Spätestens um ${formatMinutes(leaveSchoolMinutes)} Uhr losgehen."
             )
         )
     }

@@ -157,7 +157,7 @@
                 android:layout_marginTop="1dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Gehzeit: 5 Min."
+                android:text="Los 07:27 • Wecker 06:42"
                 android:textColor="@color/widget_on_surface_variant"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -167,7 +167,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="6dp"
-            android:text="in 12 min"
+            android:text="in 8 min"
             android:textColor="@color/widget_primary"
             android:textSize="13sp"
             android:textStyle="bold" />

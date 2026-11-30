@@ -54,5 +54,22 @@ fun Route.transitRoutes() {
             )
             call.respond(HttpStatusCode.OK, response)
         }
+
+        get("/route") {
+            val startStopId = call.request.queryParameters["startStopId"]
+            val startStopName = call.request.queryParameters["startStopName"].orEmpty()
+            val endStopId = call.request.queryParameters["endStopId"]
+            val endStopName = call.request.queryParameters["endStopName"].orEmpty()
+            val line = call.request.queryParameters["line"]
+
+            val response = RmvTransitService.getBusRoute(
+                startStopId = startStopId,
+                startStopName = startStopName,
+                endStopId = endStopId,
+                endStopName = endStopName,
+                lineFilter = line
+            )
+            call.respond(HttpStatusCode.OK, response)
+        }
     }
 }

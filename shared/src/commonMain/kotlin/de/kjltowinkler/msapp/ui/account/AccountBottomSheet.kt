@@ -80,6 +80,7 @@ fun AccountBottomSheet(
     }
 
     var showAvatarPicker by remember { mutableStateOf(false) }
+    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
     // Dynamische Material You-Farben mit Figma-Fallback wie in SubstitutionDetailBottomSheet & TaskEditBottomSheet
     val sheetContainerColor = if (useMaterialYou) {
@@ -457,12 +458,56 @@ fun AccountBottomSheet(
                     title = "Abmelden",
                     shape = bottomBrickShape,
                     backgroundColor = brickBackgroundColor,
-                    onClick = onLogoutClicked,
+                    onClick = { showLogoutConfirmDialog = true },
                     iconTint = destructiveColor,
                     textColor = destructiveColor
                 )
             }
         }
+    }
+
+    if (showLogoutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmDialog = false },
+            title = {
+                Text(
+                    text = "Abmelden?",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = getQuicksandFontFamily(),
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            },
+            text = {
+                Text(
+                    text = "Möchtest du dich wirklich von deinem Konto abmelden?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textSecondaryColor
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirmDialog = false
+                        onLogoutClicked()
+                    }
+                ) {
+                    Text(
+                        text = "Abmelden",
+                        color = destructiveColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirmDialog = false }) {
+                    Text(
+                        text = "Abbrechen",
+                        color = textPrimaryColor
+                    )
+                }
+            }
+        )
     }
 
     if (showAvatarPicker) {

@@ -2,6 +2,7 @@ package de.kjltowinkler.msapp
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -419,43 +420,41 @@ fun App() {
                 enterTransition = {
                     slideInHorizontally(
                         initialOffsetX = { fullWidth -> fullWidth },
-                        animationSpec = tween(durationMillis = 300)
-                    ) + fadeIn(animationSpec = tween(durationMillis = 300))
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(durationMillis = 220))
                 },
                 exitTransition = {
                     slideOutHorizontally(
-                        targetOffsetX = { fullWidth -> -fullWidth / 5 },
-                        animationSpec = tween(durationMillis = 300)
+                        targetOffsetX = { fullWidth -> -fullWidth / 6 },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
                     ) + scaleOut(
                         targetScale = 0.95f,
-                        animationSpec = tween(durationMillis = 300)
-                    ) + fadeOut(animationSpec = tween(durationMillis = 300))
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                    ) + fadeOut(animationSpec = tween(durationMillis = 220))
                 },
                 popEnterTransition = {
-                    // Predictive Back: Der zurückgekehrte Screen vergrößert sich subtil aus dem Hintergrund
                     slideInHorizontally(
-                        initialOffsetX = { fullWidth -> -fullWidth / 5 },
-                        animationSpec = tween(durationMillis = 300)
+                        initialOffsetX = { fullWidth -> -fullWidth / 6 },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
                     ) + (if (isPredictiveBackEnabled) {
                         scaleIn(
-                            initialScale = 0.92f,
-                            transformOrigin = TransformOrigin(pivotFractionX = 0.5f, pivotFractionY = 0.5f),
-                            animationSpec = tween(durationMillis = 300)
+                            initialScale = 0.95f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
                         )
-                    } else EnterTransition.None) + fadeIn(animationSpec = tween(durationMillis = 300))
+                    } else EnterTransition.None) + fadeIn(animationSpec = tween(durationMillis = 240))
                 },
                 popExitTransition = {
-                    // Predictive Back: Der aktuelle Screen gleitet zur Seite mit Skalierung und Verblassen
                     slideOutHorizontally(
-                        targetOffsetX = { fullWidth -> fullWidth },
-                        animationSpec = tween(durationMillis = 300)
+                        targetOffsetX = { fullWidth -> fullWidth / 3 },
+                        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
                     ) + (if (isPredictiveBackEnabled) {
                         scaleOut(
-                            targetScale = 0.88f,
-                            transformOrigin = TransformOrigin(pivotFractionX = 0f, pivotFractionY = 0.5f),
-                            animationSpec = tween(durationMillis = 300)
+                            targetScale = 0.90f,
+                            transformOrigin = TransformOrigin.Center,
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
                         )
-                    } else ExitTransition.None) + fadeOut(animationSpec = tween(durationMillis = 300))
+                    } else ExitTransition.None) + fadeOut(animationSpec = tween(durationMillis = 240))
                 }
             ) {
                 val handleUsernameNext: (String) -> Unit = { enteredUsername ->
@@ -1013,6 +1012,23 @@ fun App() {
                 )
             }
 
+            val handleLogout: () -> Unit = {
+                BackendApiClient.logout()
+                twoFactorTempToken = null
+                twoFactorSetupUri = null
+                twoFactorBackupSecret = null
+                twoFactorConfirmError = null
+                isLoginTwoFactorVerification = false
+                lastEnteredPassword = ""
+                de.kjltowinkler.msapp.data.task.TasksRepository.clearAndReset()
+                de.kjltowinkler.msapp.data.schulportal.SchulportalClient.clearCredentials()
+                de.kjltowinkler.msapp.data.courses.CourseRepository.setCourses(emptyList())
+                val defaultRoute = if (isDesktop) AppRoutes.USERNAME else AppRoutes.WELCOME
+                navController.navigate(defaultRoute) {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+
             // --- HAUPTSEITE / DASHBOARD ---
             composable(AppRoutes.HOME) {
                 de.kjltowinkler.msapp.ui.home.HomeScreen(
@@ -1061,22 +1077,7 @@ fun App() {
                     onNotificationsClicked = {
                         navController.navigate(AppRoutes.NOTIFICATIONS)
                     },
-                    onLogoutClicked = {
-                        BackendApiClient.logout()
-                        twoFactorTempToken = null
-                        twoFactorSetupUri = null
-                        twoFactorBackupSecret = null
-                        twoFactorConfirmError = null
-                        isLoginTwoFactorVerification = false
-                        lastEnteredPassword = ""
-                        de.kjltowinkler.msapp.data.task.TasksRepository.clearAndReset()
-                        de.kjltowinkler.msapp.data.schulportal.SchulportalClient.clearCredentials()
-                        de.kjltowinkler.msapp.data.courses.CourseRepository.setCourses(emptyList())
-                        val defaultRoute = if (isDesktop) AppRoutes.USERNAME else AppRoutes.WELCOME
-                        navController.navigate(defaultRoute) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    },
+                    onLogoutClicked = handleLogout,
                     useMaterialYou = isDynamicColor
                 )
             }
@@ -1116,7 +1117,8 @@ fun App() {
                                 currentAccount = currentAccount.copy(isTwoFactorEnabled = false)
                             }
                         }
-                    }
+                    },
+                    onLogoutClicked = handleLogout
                 )
             }
 

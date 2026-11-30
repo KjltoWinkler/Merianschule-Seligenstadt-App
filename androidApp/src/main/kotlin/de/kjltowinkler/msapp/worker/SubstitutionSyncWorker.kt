@@ -68,11 +68,17 @@ class SubstitutionSyncWorker(
                 println("SubstitutionSyncWorker: Fehler beim Stundenplan-Check: ${e.message}")
             }
 
-            // 5. Schulweg / RMV-Verspätungen im Hintergrund prüfen
+            // 5. Schulweg / RMV-Verspätungen & Entspannter Schulschluss im Hintergrund prüfen
             try {
-                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                de.kjltowinkler.msapp.data.schoolway.SchoolWayRepository.refreshDepartures(isMorningDirection = hour < 13)
-                de.kjltowinkler.msapp.data.schoolway.SchoolWayPlanner.checkAndNotifyDelays()
+                if (de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.schoolWayEnabled) {
+                    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                    val isMorning = hour < 12
+                    de.kjltowinkler.msapp.data.schoolway.SchoolWayRepository.refreshDepartures(isMorningDirection = isMorning)
+                    de.kjltowinkler.msapp.data.schoolway.SchoolWayPlanner.checkAndNotifyDelays()
+                    if (!isMorning) {
+                        de.kjltowinkler.msapp.data.schoolway.SchoolWayPlanner.checkAndNotifyRelaxedDismissal()
+                    }
+                }
             } catch (e: Throwable) {
                 println("SubstitutionSyncWorker: Fehler beim Schulweg-Check: ${e.message}")
             }

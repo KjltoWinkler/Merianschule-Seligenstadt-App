@@ -29,12 +29,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.kjltowinkler.msapp.data.backend.createPlatformHttpClient
+import de.kjltowinkler.msapp.data.schoolway.RmvStopDto
 import de.kjltowinkler.msapp.data.schoolway.SchoolWayRepository
 import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
 import de.kjltowinkler.msapp.util.GeoPoint
 import de.kjltowinkler.msapp.util.PlatformLocationProvider
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import merianschuleseligenstadtapp.shared.generated.resources.*
 import org.jetbrains.compose.resources.painterResource
 import de.kjltowinkler.msapp.ui.components.handCursor
@@ -100,9 +110,29 @@ fun SelectStopBottomSheet(
         mutableStateOf<List<de.kjltowinkler.msapp.data.schoolway.RmvStopDto>>(emptyList())
     }
     var remoteStops by remember {
-        mutableStateOf<List<de.kjltowinkler.msapp.data.schoolway.RmvStopDto>>(emptyList())
+        mutableStateOf<List<RmvStopDto>>(emptyList())
     }
     var isSearchingStops by remember { mutableStateOf(false) }
+    var hasUserTyped by remember { mutableStateOf(false) }
+    val directRmvClient = remember { createPlatformHttpClient() }
+    val directRmvJson = remember { Json { ignoreUnknownKeys = true; isLenient = true } }
+
+    suspend fun searchStopsDirectRmv(query: String): List<RmvStopDto> {
+        return runCatching {
+            val encoded = query.encodeURLParameter()
+            val url = "https://www.rmv.de/hapi/location.name?accessId=afaf1ef1-1fc8-4654-b90a-45d583ee7985&input=$encoded&format=json&type=S&maxNo=12"
+            val body = directRmvClient.get(url).bodyAsText()
+            val root = directRmvJson.parseToJsonElement(body).jsonObject
+            root["stopLocationOrCoordLocation"]?.jsonArray.orEmpty().mapNotNull { elem ->
+                val obj = elem.jsonObject["StopLocation"]?.jsonObject ?: return@mapNotNull null
+                val id = obj["extId"]?.jsonPrimitive?.content ?: obj["id"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val name = obj["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                val lat = obj["lat"]?.jsonPrimitive?.doubleOrNull
+                val lon = obj["lon"]?.jsonPrimitive?.doubleOrNull
+                RmvStopDto(id = id, extId = id, name = name, lat = lat, lon = lon, products = listOf("Bus"))
+            }
+        }.getOrElse { emptyList() }
+    }
 
     suspend fun loadNearbyFromGps() {
         isSearchingStops = true
@@ -125,23 +155,30 @@ fun SelectStopBottomSheet(
 
     val activeQuery = if (isStart) startStopTextFieldValue.text else endStopTextFieldValue.text
 
-    LaunchedEffect(activeQuery, userLocation) {
+    LaunchedEffect(activeQuery, userLocation, hasUserTyped) {
         val q = activeQuery.trim()
         if (q.length < 2) {
             remoteStops = emptyList()
             isSearchingStops = false
             return@LaunchedEffect
         }
-        delay(300)
+        if (!hasUserTyped) {
+            return@LaunchedEffect
+        }
+        delay(250)
         isSearchingStops = true
         val res = de.kjltowinkler.msapp.data.backend.BackendApiClient.searchTransitStops(
             query = q,
             lat = userLocation?.lat,
             lon = userLocation?.lon
         )
-        res.onSuccess { response ->
-            remoteStops = response.stops
+        val backendResponse = res.getOrNull()
+        val backendStops = if (backendResponse != null && backendResponse.source == "rmv_live") {
+            backendResponse.stops
+        } else {
+            emptyList()
         }
+        remoteStops = backendStops.ifEmpty { searchStopsDirectRmv(q) }
         isSearchingStops = false
     }
 
@@ -162,6 +199,33 @@ fun SelectStopBottomSheet(
             keyboardController?.show()
         } catch (_: Exception) {
         }
+    }
+
+    val showSearchDropdown = hasUserTyped && activeQuery.trim().length >= 2
+
+    fun selectStopAndClose(stop: RmvStopDto) {
+        val stopName = stop.name
+        val stopId = stop.extId.ifBlank { stop.id }
+        if (isStart) {
+            SchoolWayRepository.updateMorningStops(
+                startStop = stopName,
+                endStop = endStopTextFieldValue.text,
+                startStopId = stopId,
+                endStopId = selectedEndStopId,
+                startLat = stop.lat,
+                startLon = stop.lon
+            )
+        } else {
+            SchoolWayRepository.updateMorningStops(
+                startStop = startStopTextFieldValue.text,
+                endStop = stopName,
+                startStopId = selectedStartStopId,
+                endStopId = stopId,
+                endLat = stop.lat,
+                endLon = stop.lon
+            )
+        }
+        onDismissRequest()
     }
 
     // Exakte Figma-Farben aus settings#einstiegsheet.png & settings#zielstellesheet.png
@@ -334,6 +398,9 @@ fun SelectStopBottomSheet(
                         value = startStopTextFieldValue,
                         onValueChange = {
                             if (isStart) {
+                                if (it.text != startStopTextFieldValue.text) {
+                                    hasUserTyped = true
+                                }
                                 startStopTextFieldValue = it
                             }
                         },
@@ -363,6 +430,21 @@ fun SelectStopBottomSheet(
                             }
                             innerTextField()
                         }
+                    )
+                }
+
+                if (isStart && showSearchDropdown) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    StopSearchDropdown(
+                        query = activeQuery.trim(),
+                        stops = remoteStops,
+                        isSearching = isSearchingStops,
+                        containerColor = pillBackground,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        accentColor = activeAccent,
+                        dividerColor = dividerColor,
+                        onSelectStop = ::selectStopAndClose
                     )
                 }
 
@@ -424,6 +506,9 @@ fun SelectStopBottomSheet(
                         value = endStopTextFieldValue,
                         onValueChange = {
                             if (isEnd) {
+                                if (it.text != endStopTextFieldValue.text) {
+                                    hasUserTyped = true
+                                }
                                 endStopTextFieldValue = it
                             }
                         },
@@ -455,11 +540,27 @@ fun SelectStopBottomSheet(
                         }
                     )
                 }
+
+                if (isEnd && showSearchDropdown) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    StopSearchDropdown(
+                        query = activeQuery.trim(),
+                        stops = remoteStops,
+                        isSearching = isSearchingStops,
+                        containerColor = pillBackground,
+                        textPrimary = textPrimary,
+                        textSecondary = textSecondary,
+                        accentColor = activeAccent,
+                        dividerColor = dividerColor,
+                        onSelectStop = ::selectStopAndClose
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            if (!showSearchDropdown) {
+                Spacer(modifier = Modifier.height(24.dp))
 
-            // --- EMPFEHLUNGEN / RMV-SUCHE / IN DEINER NÄHE ---
+                // --- EMPFEHLUNGEN / IN DEINER NÄHE ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -547,24 +648,7 @@ fun SelectStopBottomSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (isStart) {
-                                    SchoolWayRepository.updateMorningStops(
-                                        startStop = stopName,
-                                        endStop = endStopTextFieldValue.text,
-                                        startStopId = stopId,
-                                        endStopId = selectedEndStopId
-                                    )
-                                } else {
-                                    SchoolWayRepository.updateMorningStops(
-                                        startStop = startStopTextFieldValue.text,
-                                        endStop = stopName,
-                                        startStopId = selectedStartStopId,
-                                        endStopId = stopId
-                                    )
-                                }
-                                onDismissRequest()
-                            }
+                            .clickable { selectStopAndClose(stop) }
                             .handCursor()
                             .padding(vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -615,6 +699,99 @@ fun SelectStopBottomSheet(
                             thickness = 0.8.dp,
                             color = dividerColor
                         )
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StopSearchDropdown(
+    query: String,
+    stops: List<RmvStopDto>,
+    isSearching: Boolean,
+    containerColor: Color,
+    textPrimary: Color,
+    textSecondary: Color,
+    accentColor: Color,
+    dividerColor: Color,
+    onSelectStop: (RmvStopDto) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (isSearching) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = accentColor
+                    )
+                    Text(
+                        text = "Suche Haltestellen...",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = textSecondary,
+                            fontSize = 14.sp
+                        )
+                    )
+                }
+            } else if (stops.isEmpty()) {
+                Text(
+                    text = "Keine Haltestellen für „$query“ gefunden",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = textSecondary,
+                        fontSize = 14.sp
+                    ),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                ) {
+                    itemsIndexed(stops) { index, stop ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelectStop(stop) }
+                                .handCursor()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .border(width = 1.5.dp, color = accentColor, shape = CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = stop.name,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = textPrimary,
+                                    fontSize = 15.sp
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (index < stops.lastIndex) {
+                            HorizontalDivider(thickness = 1.dp, color = dividerColor)
+                        }
                     }
                 }
             }

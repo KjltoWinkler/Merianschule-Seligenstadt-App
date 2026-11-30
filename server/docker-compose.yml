@@ -17,6 +17,7 @@ services:
       - ADMIN_SECRET_KEY=merian-admin-secret-2026
       - JWT_SECRET=merianschule-seligenstadt-secret-key-2026-safe-production
       - ADMIN_DEFAULT_PASSWORD=MerianAdmin2026!
+      - RMV_API_KEY=afaf1ef1-1fc8-4654-b90a-45d583ee7985
     volumes:
       - ./data:/app/data
     healthcheck:

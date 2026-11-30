@@ -894,4 +894,27 @@ object BackendApiClient {
             error("RMV-Abfahrten konnten nicht geladen werden (HTTP ${response.status.value}): $body")
         }
     }
+
+    suspend fun getTransitRoute(
+        startStopId: String = "",
+        startStopName: String,
+        endStopId: String = "",
+        endStopName: String,
+        line: String = ""
+    ): Result<de.kjltowinkler.msapp.data.schoolway.RmvBusRouteResponse> = runCatching {
+        val response = client.get("$serverUrl/api/transit/route") {
+            if (startStopId.isNotBlank()) parameter("startStopId", startStopId)
+            parameter("startStopName", startStopName)
+            if (endStopId.isNotBlank()) parameter("endStopId", endStopId)
+            parameter("endStopName", endStopName)
+            if (line.isNotBlank()) parameter("line", line)
+            header(io.ktor.http.HttpHeaders.CacheControl, "no-cache")
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<de.kjltowinkler.msapp.data.schoolway.RmvBusRouteResponse>(body)
+        } else {
+            error("RMV-Route konnte nicht geladen werden (HTTP ${response.status.value}): $body")
+        }
+    }
 }

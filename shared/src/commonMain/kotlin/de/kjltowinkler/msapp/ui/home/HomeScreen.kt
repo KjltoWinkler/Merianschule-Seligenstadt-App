@@ -158,6 +158,7 @@ fun MobileHomeScreen(
     var highlightedSubstitutionEntryId by remember { mutableStateOf<String?>(null) }
     var highlightedTaskId by remember { mutableStateOf<String?>(null) }
     var showNeuigkeitenScreen by rememberSaveable { mutableStateOf(false) }
+    var showFullscreenSchoolWayMap by rememberSaveable { mutableStateOf(false) }
     var selectedArticleItem by remember { mutableStateOf<de.kjltowinkler.msapp.data.news.NewsItem?>(null) }
     var showFabMenu by remember { mutableStateOf(false) }
     var showCreateNewsDialog by remember { mutableStateOf(false) }
@@ -242,6 +243,7 @@ fun MobileHomeScreen(
             },
             trailingIcon = {
                 Row(
+                    modifier = Modifier.padding(end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
@@ -412,6 +414,7 @@ fun MobileHomeScreen(
                         shareListTarget == null &&
                         !showNeuigkeitenScreen &&
                         selectedArticleItem == null &&
+                        !showFullscreenSchoolWayMap &&
                         !showFabMenu &&
                         !showCreateNewsDialog,
                     onBack = { selectedTab = 0 },
@@ -513,6 +516,21 @@ fun MobileHomeScreen(
                                     )
 
                                     Spacer(modifier = Modifier.height(16.dp))
+
+                                    // 3. Schulweg-Karte (Mapbox + Live-Bus & Weckzeit), wenn aktiviert
+                                    if (de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.schoolWayEnabled) {
+                                        SchoolWayMapCard(
+                                            useMaterialYou = useMaterialYou,
+                                            onOpenSchoolWaySettings = {
+                                                de.kjltowinkler.msapp.util.NavigationEvents.emitRoute("settings_school_way")
+                                            },
+                                            onOpenFullscreenMap = {
+                                                showFullscreenSchoolWayMap = true
+                                            }
+                                        )
+
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                    }
 
                                     val updateStatus by de.kjltowinkler.msapp.data.update.AppUpdateManager.checkStatus
                                     if (updateStatus is de.kjltowinkler.msapp.data.update.UpdateCheckStatus.UpdateAvailable) {
@@ -624,7 +642,7 @@ fun MobileHomeScreen(
                 }
             }
 
-            // Vollbild SearchBar Overlay beim Ausklappen
+            // Vollbild SearchBar Overlay beim Ausklappen (nutzt natives Material 3 Predictive Back)
             ExpandedFullScreenSearchBar(
                 state = searchBarState,
                 inputField = inputField,
@@ -632,17 +650,12 @@ fun MobileHomeScreen(
                     containerColor = MaterialTheme.colorScheme.background
                 )
             ) {
-                PredictiveBackContainer(
-                    enabled = searchBarState.currentValue == SearchBarValue.Expanded,
-                    onBack = { scope.launch { searchBarState.animateToCollapsed() } },
-                    modifier = Modifier.fillMaxSize()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
                         val searchSuggestions = listOf(
                             "Vertretungsplan heute",
                             "Klausurentermine",
@@ -682,7 +695,6 @@ fun MobileHomeScreen(
                                         scope.launch { searchBarState.animateToCollapsed() }
                                     }
                             )
-                        }
                     }
                 }
             }
@@ -933,6 +945,35 @@ fun MobileHomeScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+            }
+        }
+
+        // Vollbild-Ansicht: Schulweg-Karte im Stil der Artikelansicht mit TopBar
+        AnimatedVisibility(
+            visible = showFullscreenSchoolWayMap,
+            enter = slideInHorizontally(
+                initialOffsetX = { it },
+                animationSpec = tween(300, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(200)),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it },
+                animationSpec = tween(250, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(150))
+        ) {
+            PredictiveBackContainer(
+                enabled = showFullscreenSchoolWayMap,
+                onBack = { showFullscreenSchoolWayMap = false },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                SchoolWayMapFullscreenScreen(
+                    onBackClicked = { showFullscreenSchoolWayMap = false },
+                    onOpenSchoolWaySettings = {
+                        showFullscreenSchoolWayMap = false
+                        de.kjltowinkler.msapp.util.NavigationEvents.emitRoute("settings_school_way")
+                    },
+                    useMaterialYou = useMaterialYou,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
 

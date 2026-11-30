@@ -2095,17 +2095,17 @@
         </div>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px;">
-          <m-text-field variant="outlined" id="newsInputTitle" label="Titel der Neuigkeit *" placeholder="z. B. Projektwoche 2026: Kreative Ergebnisse" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M430-160v-540H200v-100h560v100H530v540H430Z"/></svg>'></m-text-field>
+          <m-text-field variant="outlined" id="newsInputTitle" label="Titel der Neuigkeit *" placeholder="z. B. Projektwoche 2026: Kreative Ergebnisse" oninput="updateNewsPreview()" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M430-160v-540H200v-100h560v100H530v540H430Z"/></svg>'></m-text-field>
 
-          <m-select variant="outlined" id="newsInputType" label="Kategorie / Typ" value="NEWS">
+          <m-select variant="outlined" id="newsInputType" label="Kategorie / Typ" value="NEWS" onchange="updateNewsPreview()">
             <m-select-option value="NEWS" label="📰 Neuigkeit / Bericht">📰 Neuigkeit / Bericht</m-select-option>
             <m-select-option value="EVENT" label="📅 Schul-Event / Termin">📅 Schul-Event / Termin</m-select-option>
             <m-select-option value="ANNOUNCEMENT" label="📢 Wichtige Ankündigung">📢 Wichtige Ankündigung</m-select-option>
           </m-select>
 
-          <m-text-field variant="outlined" id="newsInputDate" label="Datum / Stand" placeholder="z. B. 21.11.2026" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M180-80q-24 0-42-18t-18-42v-620q0-24 18-42t42-18h65v-60h65v60h340v-60h65v60h65q24 0 42 18t18 42v620q0 24-18 42t-42 18H180Zm0-60h600v-430H180v430Zm0-490h600v-130H180v130Zm0 0v-130 130Z"/></svg>'></m-text-field>
+          <m-text-field variant="outlined" id="newsInputDate" label="Datum / Stand" placeholder="z. B. 21.11.2026" oninput="updateNewsPreview()" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M180-80q-24 0-42-18t-18-42v-620q0-24 18-42t42-18h65v-60h65v60h340v-60h65v60h65q24 0 42 18t18 42v620q0 24-18 42t-42 18H180Zm0-60h600v-430H180v430Zm0-490h600v-130H180v130Zm0 0v-130 130Z"/></svg>'></m-text-field>
 
-          <m-text-field variant="outlined" id="newsInputAuthor" label="Autor / Urheber" value="Schulleitung" placeholder="z. B. Schulleitung, SV, Fachschaft" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M372-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM160-160v-94q0-38 19-65t49-41q67-30 128.5-45T480-420q62 0 123 15.5T731-360q31 14 50 41t19 65v94H160Zm60-60h520v-34q0-16-9.5-30.5T707-306q-64-31-117-42.5T480-360q-57 0-111 11.5T252-306q-14 7-23 21.5t-9 30.5v34Zm324.5-346.5Q570-592 570-631t-25.5-64.5Q519-721 480-721t-64.5 25.5Q390-670 390-631t25.5 64.5Q441-541 480-541t64.5-25.5ZM480-631Zm0 411Z"/></svg>'></m-text-field>
+          <m-text-field variant="outlined" id="newsInputAuthor" label="Autor / Urheber" value="Schulleitung" placeholder="z. B. Schulleitung, SV, Fachschaft" oninput="updateNewsPreview()" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M372-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM160-160v-94q0-38 19-65t49-41q67-30 128.5-45T480-420q62 0 123 15.5T731-360q31 14 50 41t19 65v94H160Zm60-60h520v-34q0-16-9.5-30.5T707-306q-64-31-117-42.5T480-360q-57 0-111 11.5T252-306q-14 7-23 21.5t-9 30.5v34Zm324.5-346.5Q570-592 570-631t-25.5-64.5Q519-721 480-721t-64.5 25.5Q390-670 390-631t25.5 64.5Q441-541 480-541t64.5-25.5ZM480-631Zm0 411Z"/></svg>'></m-text-field>
         </div>
 
         <!-- Bildauswahl & Karussell-Option -->
@@ -2115,16 +2115,36 @@
             <m-select-option value="res:news_cups" label="📸 Experimente & Mitmachaktionen">📸 Experimente & Mitmachaktionen</m-select-option>
             <m-select-option value="res:news_certificates" label="📸 Zertifikate & Ehrungen">📸 Zertifikate & Ehrungen</m-select-option>
             <m-select-option value="res:app_icon" label="🏫 Schullogo / App-Icon">🏫 Schullogo / App-Icon</m-select-option>
+            <m-select-option value="upload_image" label="📤 Eigenes Bild hochladen">📤 Eigenes Bild hochladen</m-select-option>
             <m-select-option value="custom_url" label="🌐 Bild-URL manuell eingeben">🌐 Bild-URL manuell eingeben</m-select-option>
             <m-select-option value="none" label="📄 Kein Bild (Kompakte Karte)">📄 Kein Bild (Kompakte Karte)</m-select-option>
           </m-select>
 
+          <div id="newsUploadContainer" style="display: none;">
+            <input type="file" id="newsImageFileInput" accept="image/png,image/jpeg,image/webp,image/gif,image/*" style="display: none;" onchange="handleNewsImageUpload(event)">
+            <div id="newsUploadDropzone"
+                 onclick="document.getElementById('newsImageFileInput').click()"
+                 ondragover="event.preventDefault(); this.style.borderColor='var(--mtrl-sys-color-primary)';"
+                 ondragleave="this.style.borderColor='rgba(168, 199, 250, 0.35)';"
+                 ondrop="handleNewsImageDrop(event)"
+                 style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1.5px dashed rgba(168, 199, 250, 0.35); border-radius: 12px; background: rgba(168, 199, 250, 0.06); cursor: pointer; min-height: 56px; box-sizing: border-box;">
+              <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                <span class="material-symbols-outlined" style="color: var(--mtrl-sys-color-primary); flex-shrink: 0;">add_photo_alternate</span>
+                <div style="min-width: 0;">
+                  <div id="newsUploadFileName" style="font-size: 13.5px; font-weight: 500; color: var(--mtrl-sys-color-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Eigenes Bild auswählen oder hierher ziehen</div>
+                  <div id="newsUploadStatus" style="font-size: 11.5px; color: var(--mtrl-sys-color-on-surface-variant);">PNG, JPG, WebP</div>
+                </div>
+              </div>
+              <m-button id="btnClearNewsUpload" variant="text" type="button" style="display: none; flex-shrink: 0;" onclick="event.stopPropagation(); resetNewsImageUpload();">Entfernen</m-button>
+            </div>
+          </div>
+
           <div id="newsCustomUrlContainer" style="display: none;">
-            <m-text-field variant="outlined" id="newsInputCustomUrl" label="Bild-URL (https://...)" placeholder="https://beispiel.de/bild.jpg" style="width: 100%;" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M450-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h170v60H280q-58.33 0-99.17 40.76-40.83 40.77-40.83 99Q140-422 180.83-381q40.84 41 99.17 41h170v60ZM325-450v-60h310v60H325Zm185 170v-60h170q58.33 0 99.17-40.76 40.83-40.77 40.83-99Q820-538 779.17-579q-40.84-41-99.17-41H510v-60h170q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H510Z"/></svg>'></m-text-field>
+            <m-text-field variant="outlined" id="newsInputCustomUrl" label="Bild-URL (https://...)" placeholder="https://beispiel.de/bild.jpg" oninput="updateNewsPreview()" style="width: 100%;" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M450-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h170v60H280q-58.33 0-99.17 40.76-40.83 40.77-40.83 99Q140-422 180.83-381q40.84 41 99.17 41h170v60ZM325-450v-60h310v60H325Zm185 170v-60h170q58.33 0 99.17-40.76 40.83-40.77 40.83-99Q820-538 779.17-579q-40.84-41-99.17-41H510v-60h170q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H510Z"/></svg>'></m-text-field>
           </div>
 
           <div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(255, 255, 255, 0.04); border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08);">
-            <m-checkbox id="newsInputFeatured" checked></m-checkbox>
+            <m-checkbox id="newsInputFeatured" checked onchange="updateNewsPreview()"></m-checkbox>
             <label for="newsInputFeatured" style="font-size: 14px; color: var(--mtrl-sys-color-on-surface); cursor: pointer; user-select: none;">
               <strong>Im Startseiten-Karussell hervorheben</strong>
               <div style="font-size: 12px; color: var(--mtrl-sys-color-on-surface-variant);">Zeigt den Beitrag prominent ganz oben auf der Startseite an</div>
@@ -2133,7 +2153,16 @@
         </div>
 
         <div style="margin-bottom: 20px;">
-          <m-text-field variant="outlined" id="newsInputDescription" label="Beschreibung / Text *" type="textarea" rows="4" style="width: 100%;" placeholder="Beschreibe die Neuigkeit oder das Event ausführlich..." leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z"/></svg>'></m-text-field>
+          <m-text-field variant="outlined" id="newsInputDescription" label="Beschreibung / Text *" type="textarea" rows="4" oninput="updateNewsPreview()" style="width: 100%;" placeholder="Beschreibe die Neuigkeit oder das Event ausführlich..." leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z"/></svg>'></m-text-field>
+        </div>
+
+        <!-- Live-Vorschau unten -->
+        <div style="margin-bottom: 20px;">
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+            <span class="material-symbols-outlined" style="font-size: 18px; color: var(--mtrl-sys-color-primary);">visibility</span>
+            <span style="font-size: 13px; font-weight: 600; color: var(--mtrl-sys-color-on-surface-variant); text-transform: uppercase; letter-spacing: 0.5px;">Vorschau</span>
+          </div>
+          <div id="newsLivePreview" style="max-width: 420px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 16px;"></div>
         </div>
 
         <div style="display: flex; justify-content: flex-end; gap: 12px;">
@@ -4388,16 +4417,170 @@
     // News & Events Management
     // ====================================================
     let adminNewsList = [];
+    let uploadedNewsImageUrl = null;
+    let uploadedNewsPreviewSrc = null;
+    let isUploadingNewsImage = false;
 
     function onNewsImageSelectChange() {
       const select = document.getElementById('newsImageSelect');
       const customUrlContainer = document.getElementById('newsCustomUrlContainer');
+      const uploadContainer = document.getElementById('newsUploadContainer');
       if (select && customUrlContainer) {
         customUrlContainer.style.display = (select.value === 'custom_url') ? 'block' : 'none';
       }
+      if (select && uploadContainer) {
+        uploadContainer.style.display = (select.value === 'upload_image') ? 'block' : 'none';
+      }
+      updateNewsPreview();
+    }
+
+    function handleNewsImageDrop(event) {
+      event.preventDefault();
+      const dropzone = document.getElementById('newsUploadDropzone');
+      if (dropzone) dropzone.style.borderColor = 'rgba(168, 199, 250, 0.35)';
+      const file = event.dataTransfer?.files?.[0];
+      if (file) uploadNewsImageFile(file);
+    }
+
+    function handleNewsImageUpload(event) {
+      const file = event.target?.files?.[0];
+      if (file) uploadNewsImageFile(file);
+    }
+
+    async function uploadNewsImageFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showToast('Bitte nur Bilddateien (PNG, JPG, WebP) auswählen.', true);
+        return;
+      }
+
+      const fileNameEl = document.getElementById('newsUploadFileName');
+      const statusEl = document.getElementById('newsUploadStatus');
+      const clearBtn = document.getElementById('btnClearNewsUpload');
+
+      if (uploadedNewsPreviewSrc && uploadedNewsPreviewSrc.startsWith('blob:')) {
+        URL.revokeObjectURL(uploadedNewsPreviewSrc);
+      }
+      uploadedNewsPreviewSrc = URL.createObjectURL(file);
+      uploadedNewsImageUrl = null;
+      isUploadingNewsImage = true;
+
+      if (fileNameEl) fileNameEl.textContent = file.name;
+      if (statusEl) statusEl.textContent = 'Wird hochgeladen...';
+      if (clearBtn) clearBtn.style.display = 'inline-flex';
+      updateNewsPreview();
+
+      try {
+        const formData = new FormData();
+        formData.append('image', file);
+        const res = await apiFetch('/api/admin/news/upload-image', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok || !data.imageUrl) {
+          throw new Error(data.message || 'Upload fehlgeschlagen (HTTP ' + res.status + ')');
+        }
+        uploadedNewsImageUrl = data.imageUrl;
+        if (statusEl) statusEl.textContent = '✅ Hochgeladen & bereit';
+        showToast('Bild erfolgreich hochgeladen.');
+      } catch (err) {
+        uploadedNewsImageUrl = null;
+        if (statusEl) statusEl.textContent = '❌ Upload fehlgeschlagen';
+        showToast('Bild-Upload fehlgeschlagen: ' + err.message, true);
+      } finally {
+        isUploadingNewsImage = false;
+        updateNewsPreview();
+      }
+    }
+
+    function resetNewsImageUpload() {
+      const fileInput = document.getElementById('newsImageFileInput');
+      const fileNameEl = document.getElementById('newsUploadFileName');
+      const statusEl = document.getElementById('newsUploadStatus');
+      const clearBtn = document.getElementById('btnClearNewsUpload');
+      if (uploadedNewsPreviewSrc && uploadedNewsPreviewSrc.startsWith('blob:')) {
+        URL.revokeObjectURL(uploadedNewsPreviewSrc);
+      }
+      uploadedNewsImageUrl = null;
+      uploadedNewsPreviewSrc = null;
+      isUploadingNewsImage = false;
+      if (fileInput) fileInput.value = '';
+      if (fileNameEl) fileNameEl.textContent = 'Eigenes Bild auswählen oder hierher ziehen';
+      if (statusEl) statusEl.textContent = 'PNG, JPG, WebP';
+      if (clearBtn) clearBtn.style.display = 'none';
+      updateNewsPreview();
+    }
+
+    function updateNewsPreview() {
+      const container = document.getElementById('newsLivePreview');
+      if (!container) return;
+
+      const title = (document.getElementById('newsInputTitle')?.value || '').trim() || 'Titel der Neuigkeit';
+      const description = (document.getElementById('newsInputDescription')?.value || '').trim() || 'Hier erscheint die Beschreibung deines Beitrags oder Events...';
+      const type = document.getElementById('newsInputType')?.value || 'NEWS';
+      const dateText = (document.getElementById('newsInputDate')?.value || '').trim() || new Date().toLocaleDateString('de-DE');
+      const author = (document.getElementById('newsInputAuthor')?.value || '').trim() || 'Schulleitung';
+      const isFeatured = document.getElementById('newsInputFeatured')?.checked ?? true;
+      const imgSelectVal = document.getElementById('newsImageSelect')?.value || 'res:news_stairs';
+      const customUrl = (document.getElementById('newsInputCustomUrl')?.value || '').trim();
+
+      const typeLabels = {
+        'NEWS': { text: '📰 Neuigkeit', color: '#a8c7fa', bg: 'rgba(168, 199, 250, 0.15)' },
+        'EVENT': { text: '📅 Schul-Event', color: '#81c784', bg: 'rgba(129, 199, 132, 0.15)' },
+        'ANNOUNCEMENT': { text: '📢 Ankündigung', color: '#ffb74d', bg: 'rgba(255, 183, 77, 0.15)' }
+      };
+      const badgeInfo = typeLabels[type] || typeLabels['NEWS'];
+
+      const resLabels = {
+        'res:news_stairs': '📸 Schultreppe (Projektwoche)',
+        'res:news_cups': '📸 Experimente & Mitmachaktionen',
+        'res:news_certificates': '📸 Zertifikate & Ehrungen',
+        'res:app_icon': '🏫 Schullogo / App-Icon'
+      };
+
+      let imagePreviewHtml = '';
+      if (imgSelectVal === 'upload_image') {
+        const previewImgSrc = uploadedNewsImageUrl || uploadedNewsPreviewSrc;
+        if (previewImgSrc) {
+          imagePreviewHtml = `<img src="${escapeHtml(previewImgSrc)}" style="width: 100%; height: 160px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; display: block;" alt="Vorschau" />`;
+        } else {
+          imagePreviewHtml = `<div style="width: 100%; height: 110px; border-radius: 10px; margin-bottom: 10px; background: rgba(255,255,255,0.04); border: 1px dashed rgba(255,255,255,0.16); display: flex; align-items: center; justify-content: center; color: var(--mtrl-sys-color-on-surface-variant); font-size: 12.5px;">Noch kein Bild hochgeladen</div>`;
+        }
+      } else if (imgSelectVal === 'custom_url') {
+        if (customUrl) {
+          imagePreviewHtml = `<img src="${escapeHtml(customUrl)}" style="width: 100%; height: 160px; object-fit: cover; border-radius: 10px; margin-bottom: 10px; display: block;" alt="Vorschau" onerror="this.style.display='none';" />`;
+        }
+      } else if (imgSelectVal.startsWith('res:')) {
+        imagePreviewHtml = `<div style="font-size: 12px; color: var(--mtrl-sys-color-on-surface-variant); background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px; margin-bottom: 10px; display: inline-block;">${resLabels[imgSelectVal] || imgSelectVal.substring(4)}</div>`;
+      }
+
+      container.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; gap: 8px;">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <span style="background: ${badgeInfo.bg}; color: ${badgeInfo.color}; padding: 3px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 600;">
+              ${badgeInfo.text}
+            </span>
+            ${isFeatured ? '<span style="background: rgba(255, 215, 0, 0.18); color: #ffd54f; padding: 3px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 600;">⭐ Karussell</span>' : ''}
+          </div>
+          <span style="font-size: 11.5px; color: var(--mtrl-sys-color-on-surface-variant); white-space: nowrap;">
+            ${escapeHtml(dateText)}
+          </span>
+        </div>
+        ${imagePreviewHtml}
+        <h3 style="font-size: 15.5px; font-weight: 600; color: #ffffff; margin: 0 0 6px 0; line-height: 1.3;">
+          ${escapeHtml(title)}
+        </h3>
+        <p style="font-size: 13px; color: var(--mtrl-sys-color-on-surface-variant); margin: 0 0 12px 0; line-height: 1.45; max-height: 90px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;">
+          ${escapeHtml(description)}
+        </p>
+        <div style="font-size: 11.5px; color: rgba(255, 255, 255, 0.45);">
+          Autor: <strong>${escapeHtml(author)}</strong>
+        </div>
+      `;
     }
 
     async function loadAdminNews() {
+      updateNewsPreview();
       const indicator = document.getElementById('newsLoadingIndicator');
       const emptyNotice = document.getElementById('newsEmptyNotice');
       const grid = document.getElementById('newsCardsGrid');
@@ -4525,8 +4708,19 @@
         return;
       }
 
+      if (isUploadingNewsImage) {
+        showToast('Bitte warten, das Bild wird noch hochgeladen...', true);
+        return;
+      }
+
       let imageUrl = null;
-      if (imgSelect.value === 'custom_url') {
+      if (imgSelect.value === 'upload_image') {
+        if (!uploadedNewsImageUrl) {
+          showToast('Bitte zuerst ein eigenes Bild hochladen.', true);
+          return;
+        }
+        imageUrl = uploadedNewsImageUrl;
+      } else if (imgSelect.value === 'custom_url') {
         imageUrl = customUrlInput.value.trim() || null;
       } else if (imgSelect.value !== 'none') {
         imageUrl = imgSelect.value;
@@ -4562,6 +4756,7 @@
           titleInput.value = '';
           descInput.value = '';
           if (customUrlInput) customUrlInput.value = '';
+          resetNewsImageUpload();
           loadAdminNews();
         } else {
           showToast(data.message || 'Fehler beim Veröffentlichen: ' + res.status, true);

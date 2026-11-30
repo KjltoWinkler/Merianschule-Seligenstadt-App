@@ -110,6 +110,11 @@ object SettingsRepository {
         updateSettings(settings.copy(reminderLeadTime = leadTime))
     }
 
+    fun updateSchoolWayEnabled(enabled: Boolean) {
+        if (settings.schoolWayEnabled == enabled) return
+        updateSettings(settings.copy(schoolWayEnabled = enabled))
+    }
+
     fun updateSchoolWay(config: SchoolWayConfig) {
         if (settings.schoolWay == config) return
         updateSettings(settings.copy(schoolWay = config))

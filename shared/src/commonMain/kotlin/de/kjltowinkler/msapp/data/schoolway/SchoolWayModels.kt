@@ -61,6 +61,31 @@ data class RmvDeparturesResponse(
 )
 
 /**
+ * Einzelner Wegpunkt (Haltestelle oder Koordinatenpunkt) entlang einer Busroute.
+ */
+@Serializable
+data class RmvRoutePointDto(
+    val lat: Double,
+    val lon: Double,
+    val name: String? = null
+)
+
+/**
+ * Antwort des Backend-Endpunkts `/api/transit/route`.
+ */
+@Serializable
+data class RmvBusRouteResponse(
+    val success: Boolean,
+    val source: String = "fallback",
+    val line: String? = null,
+    val startStop: RmvStopDto? = null,
+    val endStop: RmvStopDto? = null,
+    val waypoints: List<RmvRoutePointDto> = emptyList(),
+    val isExactPolyline: Boolean = false,
+    val message: String? = null
+)
+
+/**
  * Berechneter morgendlicher Schulweg-Plan inklusive Aufsteh- und Losgehzeit.
  */
 data class SchoolWayMorningPlan(

@@ -49,7 +49,8 @@ fun SettingsScreen(
     onPairSmartwatchClicked: () -> Unit = {},
     isTwoFactorEnabled: Boolean = false,
     onNavigateTo2FaSetup: () -> Unit = {},
-    onDisable2Fa: () -> Unit = {}
+    onDisable2Fa: () -> Unit = {},
+    onLogoutClicked: () -> Unit = {}
 ) {
     val currentSettings = de.kjltowinkler.msapp.data.settings.SettingsRepository.settings
     val delayWarningsEnabled = currentSettings.delayWarningsEnabled
@@ -65,6 +66,8 @@ fun SettingsScreen(
     var showCustomPickTimeDialog by rememberSaveable { mutableStateOf(false) }
     var isTwoFactorOn by remember(isTwoFactorEnabled) { mutableStateOf(isTwoFactorEnabled) }
     var showDisable2FaDialog by remember { mutableStateOf(false) }
+    var showDisableSchoolWayDialog by remember { mutableStateOf(false) }
+    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
     val checkStatus by AppUpdateManager.checkStatus
     val downloadStatus by AppUpdateManager.downloadStatus
@@ -171,15 +174,13 @@ fun SettingsScreen(
                     onClick = onBackClicked,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(backButtonBg)
                         .handCursor()
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_arrow_back),
                         contentDescription = "Zurück",
                         tint = textPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
@@ -246,12 +247,35 @@ fun SettingsScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     // Item 1: Mein Schulweg
                     val schoolWayConfig = de.kjltowinkler.msapp.data.schoolway.SchoolWayRepository.currentConfig
+                    val schoolWayEnabled = currentSettings.schoolWayEnabled
                     SettingsItemRow(
                         title = "Mein Schulweg",
-                        subtitle = "${schoolWayConfig.busLine} • ${schoolWayConfig.morningEndStop}",
-                        titleColor = textPrimary,
-                        subtitleColor = textSecondary,
-                        onClick = onSchoolWayClicked
+                        subtitle = if (schoolWayEnabled) {
+                            "${schoolWayConfig.busLine} • ${schoolWayConfig.morningEndStop}"
+                        } else {
+                            "Deaktiviert (Startseiten-Karte ausgeblendet)"
+                        },
+                        titleColor = if (schoolWayEnabled) textPrimary else textPrimary.copy(alpha = 0.5f),
+                        subtitleColor = if (schoolWayEnabled) textSecondary else textSecondary.copy(alpha = 0.5f),
+                        onClick = if (schoolWayEnabled) onSchoolWayClicked else null,
+                        trailing = {
+                            SubmenuSwitchTrailing(
+                                enabled = schoolWayEnabled,
+                                checked = schoolWayEnabled,
+                                onSubmenuClick = onSchoolWayClicked,
+                                submenuContentDescription = "Schulweg konfigurieren",
+                                onCheckedChange = { enabled ->
+                                    if (enabled) {
+                                        de.kjltowinkler.msapp.data.settings.SettingsRepository.updateSchoolWayEnabled(true)
+                                    } else {
+                                        showDisableSchoolWayDialog = true
+                                    }
+                                },
+                                switchContentDescription = "Mein Schulweg aktivieren",
+                                textSecondary = textSecondary,
+                                dividerVertical = dividerVertical
+                            )
+                        }
                     )
 
                     HorizontalDivider(thickness = 1.dp, color = dividerHorizontal)
@@ -260,13 +284,14 @@ fun SettingsScreen(
                     SettingsItemRow(
                         title = "Verspätungs-Warnungen",
                         subtitle = "Push-Nachricht bei Verspätungen\noder Ausfällen.",
-                        titleColor = textPrimary,
-                        subtitleColor = textSecondary,
+                        titleColor = if (schoolWayEnabled) textPrimary else textPrimary.copy(alpha = 0.5f),
+                        subtitleColor = if (schoolWayEnabled) textSecondary else textSecondary.copy(alpha = 0.5f),
                         trailing = {
                             MaterialYouSwitch(
                                 checked = delayWarningsEnabled,
                                 onCheckedChange = { de.kjltowinkler.msapp.data.settings.SettingsRepository.updateDelayWarnings(it) },
-                                contentDescription = "Verspätungs-Warnungen"
+                                contentDescription = "Verspätungs-Warnungen",
+                                enabled = schoolWayEnabled
                             )
                         }
                     )
@@ -277,13 +302,14 @@ fun SettingsScreen(
                     SettingsItemRow(
                         title = "Entspannter Schulschluss",
                         subtitle = "Smarte Hinweise zur Gehzeit\nnach dem Gong",
-                        titleColor = textPrimary,
-                        subtitleColor = textSecondary,
+                        titleColor = if (schoolWayEnabled) textPrimary else textPrimary.copy(alpha = 0.5f),
+                        subtitleColor = if (schoolWayEnabled) textSecondary else textSecondary.copy(alpha = 0.5f),
                         trailing = {
                             MaterialYouSwitch(
                                 checked = relaxedDismissalEnabled,
                                 onCheckedChange = { de.kjltowinkler.msapp.data.settings.SettingsRepository.updateRelaxedDismissal(it) },
-                                contentDescription = "Entspannter Schulschluss"
+                                contentDescription = "Entspannter Schulschluss",
+                                enabled = schoolWayEnabled
                             )
                         }
                     )
@@ -320,48 +346,28 @@ fun SettingsScreen(
                     // Item 2: Aufgaben-Erinnerung mit Zeitauswahl-Chevron
                     SettingsItemRow(
                         title = "Aufgaben-Erinnerung",
-                        subtitle = "$selectedReminderTime vor Ablauf\nsowie bei Überfälligkeit.",
-                        titleColor = textPrimary,
-                        subtitleColor = textSecondary,
-                        onClick = { showPickTimeDialog = true },
+                        subtitle = if (taskReminderEnabled) {
+                            "$selectedReminderTime vor Ablauf\nsowie bei Überfälligkeit."
+                        } else {
+                            "Deaktiviert"
+                        },
+                        titleColor = if (taskReminderEnabled) textPrimary else textPrimary.copy(alpha = 0.5f),
+                        subtitleColor = if (taskReminderEnabled) textSecondary else textSecondary.copy(alpha = 0.5f),
+                        onClick = if (taskReminderEnabled) { { showPickTimeDialog = true } } else null,
                         trailing = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Chevron-Button zur Zeitauswahl
-                                IconButton(
-                                    onClick = { showPickTimeDialog = true },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        painter = painterResource(Res.drawable.ic_chevron_right),
-                                        contentDescription = "Erinnerungszeit ändern",
-                                        tint = textSecondary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(4.dp))
-
-                                // Vertikaler Trenner wie im Screenshot
-                                Box(
-                                    modifier = Modifier
-                                        .height(32.dp)
-                                        .width(1.dp)
-                                        .background(dividerVertical)
-                                )
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                MaterialYouSwitch(
-                                    checked = taskReminderEnabled,
-                                    onCheckedChange = {
-                                        de.kjltowinkler.msapp.data.settings.SettingsRepository.updateTaskReminder(it)
-                                        if (it) TaskNotificationManager.checkAndNotify()
-                                    },
-                                    contentDescription = "Aufgaben-Erinnerung"
-                                )
-                            }
+                            SubmenuSwitchTrailing(
+                                enabled = taskReminderEnabled,
+                                checked = taskReminderEnabled,
+                                onSubmenuClick = { showPickTimeDialog = true },
+                                submenuContentDescription = "Erinnerungszeit ändern",
+                                onCheckedChange = {
+                                    de.kjltowinkler.msapp.data.settings.SettingsRepository.updateTaskReminder(it)
+                                    if (it) TaskNotificationManager.checkAndNotify()
+                                },
+                                switchContentDescription = "Aufgaben-Erinnerung",
+                                textSecondary = textSecondary,
+                                dividerVertical = dividerVertical
+                            )
                         }
                     )
                 }
@@ -385,15 +391,9 @@ fun SettingsScreen(
                         } else {
                             "Zusätzlicher Schutz bei der Anmeldung"
                         },
-                        titleColor = textPrimary,
-                        subtitleColor = textSecondary,
-                        onClick = {
-                            if (!isTwoFactorOn) {
-                                onNavigateTo2FaSetup()
-                            } else {
-                                showDisable2FaDialog = true
-                            }
-                        },
+                        titleColor = if (isTwoFactorOn) textPrimary else textPrimary.copy(alpha = 0.5f),
+                        subtitleColor = if (isTwoFactorOn) textSecondary else textSecondary.copy(alpha = 0.5f),
+                        onClick = if (isTwoFactorOn) { { showDisable2FaDialog = true } } else null,
                         trailing = {
                             MaterialYouSwitch(
                                 checked = isTwoFactorOn,
@@ -405,6 +405,24 @@ fun SettingsScreen(
                                     }
                                 },
                                 contentDescription = "Zwei-Faktor-Authentifizierung"
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = dividerHorizontal)
+
+                    SettingsItemRow(
+                        title = "Abmelden",
+                        subtitle = "Von diesem Gerät abmelden",
+                        titleColor = MaterialTheme.colorScheme.error,
+                        subtitleColor = textSecondary,
+                        onClick = { showLogoutConfirmDialog = true },
+                        trailing = {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_logout),
+                                contentDescription = "Abmelden",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     )
@@ -758,6 +776,96 @@ fun SettingsScreen(
         )
     }
 
+    // Dialog 3b: Bestätigung zum Deaktivieren von Mein Schulweg
+    if (showDisableSchoolWayDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisableSchoolWayDialog = false },
+            title = {
+                Text(
+                    text = "Mein Schulweg deaktivieren?",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = getQuicksandFontFamily(),
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            },
+            text = {
+                Text(
+                    text = "Wenn du „Mein Schulweg“ deaktivierst, wird die Schulweg-Karte auf der Startseite ausgeblendet und die Schulweg-Einstellungen können nicht mehr geöffnet werden, bis du die Option wieder aktivierst.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDisableSchoolWayDialog = false
+                        de.kjltowinkler.msapp.data.settings.SettingsRepository.updateSchoolWayEnabled(false)
+                    }
+                ) {
+                    Text(
+                        text = "Deaktivieren",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisableSchoolWayDialog = false }) {
+                    Text(
+                        text = "Abbrechen",
+                        color = textPrimary
+                    )
+                }
+            }
+        )
+    }
+
+    // Dialog 3c: Bestätigung zum Abmelden
+    if (showLogoutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmDialog = false },
+            title = {
+                Text(
+                    text = "Abmelden?",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = getQuicksandFontFamily(),
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            },
+            text = {
+                Text(
+                    text = "Möchtest du dich wirklich von deinem Konto abmelden?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutConfirmDialog = false
+                        onLogoutClicked()
+                    }
+                ) {
+                    Text(
+                        text = "Abmelden",
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirmDialog = false }) {
+                    Text(
+                        text = "Abbrechen",
+                        color = textPrimary
+                    )
+                }
+            }
+        )
+    }
+
     // Dialog 4: Berechtigung für App-Updates anfordern
     if (showPermissionDialog) {
         AlertDialog(
@@ -868,6 +976,50 @@ private fun SettingsItemRow(
     }
 }
 
+@Composable
+private fun SubmenuSwitchTrailing(
+    enabled: Boolean,
+    checked: Boolean,
+    onSubmenuClick: () -> Unit,
+    submenuContentDescription: String,
+    onCheckedChange: (Boolean) -> Unit,
+    switchContentDescription: String,
+    textSecondary: Color,
+    dividerVertical: Color
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(
+            onClick = onSubmenuClick,
+            enabled = enabled,
+            modifier = Modifier.size(36.dp)
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_chevron_right),
+                contentDescription = submenuContentDescription,
+                tint = if (enabled) textSecondary else textSecondary.copy(alpha = 0.35f),
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        Box(
+            modifier = Modifier
+                .height(32.dp)
+                .width(1.dp)
+                .background(if (enabled) dividerVertical else dividerVertical.copy(alpha = 0.35f))
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        MaterialYouSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            contentDescription = switchContentDescription
+        )
+    }
+}
+
 /**
  * Switch mit Material You Farben im cleanen Material 3 Design ohne Thumb-Icons.
  */
@@ -876,14 +1028,16 @@ private fun MaterialYouSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     Switch(
         modifier = modifier
-            .handCursor()
+            .then(if (enabled) Modifier.handCursor() else Modifier)
             .semantics { this.contentDescription = contentDescription },
         checked = checked,
         onCheckedChange = onCheckedChange,
+        enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
             checkedTrackColor = MaterialTheme.colorScheme.primary,

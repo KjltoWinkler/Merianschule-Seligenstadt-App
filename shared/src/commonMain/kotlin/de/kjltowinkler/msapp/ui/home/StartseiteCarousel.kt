@@ -19,6 +19,8 @@ package de.kjltowinkler.msapp.ui.home
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,13 +39,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import de.kjltowinkler.msapp.data.news.NewsItem
 import de.kjltowinkler.msapp.data.news.NewsType
 import de.kjltowinkler.msapp.ui.components.handCursor
+import kotlin.math.roundToInt
 import de.kjltowinkler.msapp.ui.news.NewsImageView
 import kotlinx.coroutines.launch
 import merianschuleseligenstadtapp.shared.generated.resources.*
@@ -107,28 +118,105 @@ fun StartseiteCarousel(
             )
         }
 
-        // Subtiler Pager-Indikator
+        // Interaktiver Pager-Indikator (Tippen oder darüber swipen zum Navigieren)
         if (newsItems.size > 1) {
-            Row(
+            val haptic = LocalHapticFeedback.current
+            var barWidthPx by remember { mutableIntStateOf(0) }
+            val maxDots = 10
+            val total = newsItems.size
+            val visibleCount = minOf(total, maxDots)
+            val windowStart = if (total <= maxDots) {
+                0
+            } else {
+                (state.currentItem - maxDots / 2).coerceIn(0, total - maxDots)
+            }
+
+            fun indexForX(x: Float): Int {
+                if (barWidthPx <= 0 || total <= 1) return state.currentItem
+                val fraction = (x / barWidthPx.toFloat()).coerceIn(0f, 1f)
+                return (fraction * (total - 1)).roundToInt().coerceIn(0, total - 1)
+            }
+
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(top = 6.dp),
+                contentAlignment = Alignment.Center
             ) {
-                repeat(newsItems.size.coerceAtMost(6)) { index ->
-                    val isSelected = state.currentItem == index
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 3.dp)
-                            .height(6.dp)
-                            .width(if (isSelected) 18.dp else 6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(
-                                if (isSelected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .onSizeChanged { barWidthPx = it.width }
+                        .pointerInput(total) {
+                            detectTapGestures { offset ->
+                                val target = indexForX(offset.x)
+                                if (target != state.currentItem) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    animationScope.launch {
+                                        state.animateScrollToItem(target)
+                                    }
+                                }
+                            }
+                        }
+                        .pointerInput(total) {
+                            var lastTarget = -1
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    val target = indexForX(offset.x)
+                                    lastTarget = target
+                                    if (target != state.currentItem) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        animationScope.launch {
+                                            state.animateScrollToItem(target)
+                                        }
+                                    }
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    val target = indexForX(change.position.x)
+                                    if (target != lastTarget) {
+                                        lastTarget = target
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        animationScope.launch {
+                                            state.animateScrollToItem(target)
+                                        }
+                                    }
+                                },
+                                onDragEnd = { lastTarget = -1 },
+                                onDragCancel = { lastTarget = -1 }
                             )
-                    )
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(visibleCount) { offset ->
+                        val itemIndex = windowStart + offset
+                        val isSelected = state.currentItem == itemIndex
+                        val isEdgeOverflow = !isSelected && (
+                            (windowStart > 0 && offset == 0) ||
+                                (windowStart + visibleCount < total && offset == visibleCount - 1)
+                            )
+                        val dotHeight = if (isEdgeOverflow) 4.dp else 6.dp
+                        val dotWidth = when {
+                            isSelected -> 18.dp
+                            isEdgeOverflow -> 4.dp
+                            else -> 6.dp
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 3.dp)
+                                .height(dotHeight)
+                                .width(dotWidth)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                        alpha = if (isEdgeOverflow) 0.18f else 0.25f
+                                    )
+                                )
+                        )
+                    }
                 }
             }
         }

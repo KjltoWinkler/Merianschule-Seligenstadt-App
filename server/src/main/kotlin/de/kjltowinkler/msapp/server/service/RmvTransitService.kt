@@ -1,7 +1,9 @@
 package de.kjltowinkler.msapp.server.service
 
+import de.kjltowinkler.msapp.data.schoolway.RmvBusRouteResponse
 import de.kjltowinkler.msapp.data.schoolway.RmvDepartureDto
 import de.kjltowinkler.msapp.data.schoolway.RmvDeparturesResponse
+import de.kjltowinkler.msapp.data.schoolway.RmvRoutePointDto
 import de.kjltowinkler.msapp.data.schoolway.RmvStopDto
 import de.kjltowinkler.msapp.data.schoolway.RmvStopSearchResponse
 import de.kjltowinkler.msapp.server.config.ServerConfig
@@ -52,15 +54,16 @@ object RmvTransitService {
     private val stopIdCache = ConcurrentHashMap<String, RmvStopDto>()
     private val nearbyCache = ConcurrentHashMap<String, Pair<Long, RmvStopSearchResponse>>()
     private val departureCache = ConcurrentHashMap<String, Pair<Long, RmvDeparturesResponse>>()
+    private val routeCache = ConcurrentHashMap<String, Pair<Long, RmvBusRouteResponse>>()
 
     private val localFallbackStops = listOf(
-        RmvStopDto(id = "3011345", extId = "3011345", name = "Mainhausen-Zellhausen Wiesenstraße", lat = 50.0156, lon = 8.9832, products = listOf("Bus")),
-        RmvStopDto(id = "3011346", extId = "3011346", name = "Mainhausen-Zellhausen Rathaus", lat = 50.0172, lon = 8.9891, products = listOf("Bus")),
-        RmvStopDto(id = "3011340", extId = "3011340", name = "Mainhausen-Mainflingen Bürgerhaus", lat = 50.0124, lon = 9.0185, products = listOf("Bus")),
-        RmvStopDto(id = "3011412", extId = "3011412", name = "Seligenstadt Merianschule", lat = 50.0419, lon = 8.9693, products = listOf("Bus")),
-        RmvStopDto(id = "3011415", extId = "3011415", name = "Seligenstadt Würzburger Straße (Kleingärten)", lat = 50.0398, lon = 8.9655, products = listOf("Bus")),
-        RmvStopDto(id = "3011418", extId = "3011418", name = "Seligenstadt Schwimmbad", lat = 50.0445, lon = 8.9628, products = listOf("Bus")),
-        RmvStopDto(id = "3011400", extId = "3011400", name = "Seligenstadt Bahnhof", lat = 50.0442, lon = 8.9684, products = listOf("Bus", "RB"))
+        RmvStopDto(id = "3008577", extId = "3008577", name = "Mainhausen-Zellhausen Wiesenstraße", lat = 50.016709, lon = 8.993636, products = listOf("Bus")),
+        RmvStopDto(id = "3008574", extId = "3008574", name = "Mainhausen-Zellhausen Rathaus", lat = 50.0172, lon = 8.9891, products = listOf("Bus")),
+        RmvStopDto(id = "3008568", extId = "3008568", name = "Mainhausen-Mainflingen Bürgerhaus", lat = 50.0124, lon = 9.0185, products = listOf("Bus")),
+        RmvStopDto(id = "3008587", extId = "3008587", name = "Seligenstadt Merianschule", lat = 50.0419, lon = 8.9693, products = listOf("Bus")),
+        RmvStopDto(id = "3008543", extId = "3008543", name = "Seligenstadt Würzburger Straße (Kleingärten)", lat = 50.04009, lon = 8.974561, products = listOf("Bus")),
+        RmvStopDto(id = "3008540", extId = "3008540", name = "Seligenstadt Schwimmbad", lat = 50.036854, lon = 8.982858, products = listOf("Bus")),
+        RmvStopDto(id = "3008520", extId = "3008520", name = "Seligenstadt Bahnhof", lat = 50.0442, lon = 8.9684, products = listOf("Bus", "RB"))
     )
 
     fun searchStops(query: String, lat: Double? = null, lon: Double? = null): RmvStopSearchResponse {
@@ -284,8 +287,253 @@ object RmvTransitService {
         }
     }
 
+    fun getBusRoute(
+        startStopId: String?,
+        startStopName: String,
+        endStopId: String?,
+        endStopName: String,
+        lineFilter: String? = null
+    ): RmvBusRouteResponse {
+        val cleanStart = startStopName.trim()
+        val cleanEnd = endStopName.trim()
+        val cleanLine = lineFilter?.trim().orEmpty()
+        if (cleanStart.isBlank() && startStopId.isNullOrBlank()) {
+            return RmvBusRouteResponse(success = false, message = "Starthaltestelle fehlt.")
+        }
+        if (cleanEnd.isBlank() && endStopId.isNullOrBlank()) {
+            return RmvBusRouteResponse(success = false, message = "Zielhaltestelle fehlt.")
+        }
+
+        val cacheKey = "${startStopId.orEmpty()}|${cleanStart.lowercase()}|${endStopId.orEmpty()}|${cleanEnd.lowercase()}|${cleanLine.lowercase()}"
+        val nowMs = System.currentTimeMillis()
+        routeCache[cacheKey]?.let { (ts, cached) ->
+            if (nowMs - ts < 60 * 60 * 1000L) return cached
+        }
+
+        val apiKey = ServerConfig.rmvApiKey?.trim()
+        if (apiKey.isNullOrBlank()) {
+            return RmvBusRouteResponse(
+                success = false,
+                source = "fallback",
+                message = "RMV_API_KEY nicht konfiguriert."
+            )
+        }
+
+        return try {
+            val resolvedStart = resolveStop(startStopId, cleanStart, apiKey)
+                ?: return RmvBusRouteResponse(success = false, message = "Starthaltestelle '$cleanStart' nicht gefunden.")
+            val resolvedEnd = resolveStop(endStopId, cleanEnd, apiKey)
+                ?: return RmvBusRouteResponse(success = false, message = "Zielhaltestelle '$cleanEnd' nicht gefunden.")
+
+            val normalizedLine = cleanLine.replace(" ", "").replace("-", "")
+
+            fun fetchTripLegs(withMorningTime: Boolean): List<JsonObject> {
+                val timeParam = if (withMorningTime) "&time=07:30" else ""
+                val url = "$RMV_BASE_URL/trip?accessId=$apiKey" +
+                    "&originId=${URLEncoder.encode(resolvedStart.id, StandardCharsets.UTF_8)}" +
+                    "&destId=${URLEncoder.encode(resolvedEnd.id, StandardCharsets.UTF_8)}" +
+                    "&poly=1&passlist=1&format=json$timeParam"
+                val body = httpGet(url)
+                val root = json.parseToJsonElement(body).jsonObject
+                val trips = extractArray(root["Trip"])
+                return trips.flatMap { tripElem ->
+                    val legs = extractArray(tripElem.jsonObject["LegList"]?.jsonObject?.get("Leg"))
+                    legs.map { it.jsonObject }.filter { leg ->
+                        val legType = leg["type"]?.jsonPrimitive?.contentOrNull
+                        legType == null || legType.equals("JNY", ignoreCase = true)
+                    }
+                }
+            }
+
+            val legs = fetchTripLegs(withMorningTime = true).ifEmpty { fetchTripLegs(withMorningTime = false) }
+            val chosenLeg = if (normalizedLine.isNotBlank()) {
+                legs.firstOrNull { leg ->
+                    val name = leg["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val prodLine = leg["Product"]?.let { elem ->
+                        when (elem) {
+                            is JsonArray -> elem.firstOrNull()?.jsonObject?.get("line")?.jsonPrimitive?.contentOrNull
+                            is JsonObject -> elem["line"]?.jsonPrimitive?.contentOrNull
+                            else -> null
+                        }
+                    }.orEmpty()
+                    val normName = name.replace(" ", "").replace("-", "")
+                    val normProd = prodLine.replace(" ", "").replace("-", "")
+                    normName.contains(normalizedLine, ignoreCase = true) ||
+                        normProd.contains(normalizedLine, ignoreCase = true)
+                } ?: legs.firstOrNull()
+            } else {
+                legs.firstOrNull()
+            }
+
+            if (chosenLeg == null) {
+                val fallback = RmvBusRouteResponse(
+                    success = true,
+                    source = "rmv_stops_only",
+                    startStop = resolvedStart,
+                    endStop = resolvedEnd,
+                    waypoints = listOfNotNull(
+                        resolvedStart.lat?.let { sLat -> resolvedStart.lon?.let { sLon -> RmvRoutePointDto(sLat, sLon, resolvedStart.name) } },
+                        resolvedEnd.lat?.let { eLat -> resolvedEnd.lon?.let { eLon -> RmvRoutePointDto(eLat, eLon, resolvedEnd.name) } }
+                    ),
+                    message = "Keine direkte Fahrt gefunden, Haltestellen-Koordinaten aktiv."
+                )
+                routeCache[cacheKey] = nowMs to fallback
+                return fallback
+            }
+
+            val stopsArray = extractArray(chosenLeg["Stops"]?.jsonObject?.get("Stop"))
+            val stopPoints = stopsArray.mapNotNull { stopElem ->
+                val sObj = stopElem.jsonObject
+                val sLat = sObj["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                val sLon = sObj["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                val sName = sObj["name"]?.jsonPrimitive?.contentOrNull
+                RmvRoutePointDto(lat = sLat, lon = sLon, name = sName)
+            }
+
+            val originObj = chosenLeg["Origin"]?.jsonObject
+            val destObj = chosenLeg["Destination"]?.jsonObject
+            val startStopFinal = RmvStopDto(
+                id = originObj?.get("extId")?.jsonPrimitive?.contentOrNull ?: resolvedStart.id,
+                extId = originObj?.get("extId")?.jsonPrimitive?.contentOrNull ?: resolvedStart.extId,
+                name = originObj?.get("name")?.jsonPrimitive?.contentOrNull ?: resolvedStart.name,
+                lat = originObj?.get("lat")?.jsonPrimitive?.doubleOrNull ?: stopPoints.firstOrNull()?.lat ?: resolvedStart.lat,
+                lon = originObj?.get("lon")?.jsonPrimitive?.doubleOrNull ?: stopPoints.firstOrNull()?.lon ?: resolvedStart.lon
+            )
+            val endStopFinal = RmvStopDto(
+                id = destObj?.get("extId")?.jsonPrimitive?.contentOrNull ?: resolvedEnd.id,
+                extId = destObj?.get("extId")?.jsonPrimitive?.contentOrNull ?: resolvedEnd.extId,
+                name = destObj?.get("name")?.jsonPrimitive?.contentOrNull ?: resolvedEnd.name,
+                lat = destObj?.get("lat")?.jsonPrimitive?.doubleOrNull ?: stopPoints.lastOrNull()?.lat ?: resolvedEnd.lat,
+                lon = destObj?.get("lon")?.jsonPrimitive?.doubleOrNull ?: stopPoints.lastOrNull()?.lon ?: resolvedEnd.lon
+            )
+
+            val legLine = chosenLeg["name"]?.jsonPrimitive?.contentOrNull?.trim()
+
+            // Exakte Bus-Polyline aus journeyDetail (oder Leg-PolylineGroup) extrahieren
+            val jRef = chosenLeg["JourneyDetailRef"]?.jsonObject?.get("ref")?.jsonPrimitive?.contentOrNull
+            val journeyPolyline = if (!jRef.isNullOrBlank()) {
+                runCatching {
+                    val jUrl = "$RMV_BASE_URL/journeyDetail?accessId=$apiKey&id=${URLEncoder.encode(jRef, StandardCharsets.UTF_8)}&poly=1&format=json"
+                    val jBody = httpGet(jUrl)
+                    val jRoot = json.parseToJsonElement(jBody).jsonObject
+                    val polyDescs = extractArray(jRoot["PolylineGroup"]?.jsonObject?.get("polylineDesc"))
+                    val allCoords = polyDescs.flatMap { desc ->
+                        val crd = extractArray(desc.jsonObject["crd"])
+                        val pts = mutableListOf<RmvRoutePointDto>()
+                        var i = 0
+                        while (i + 1 < crd.size) {
+                            val lon = crd[i].jsonPrimitive.doubleOrNull
+                            val lat = crd[i + 1].jsonPrimitive.doubleOrNull
+                            if (lat != null && lon != null) {
+                                pts.add(RmvRoutePointDto(lat = lat, lon = lon))
+                            }
+                            i += 2
+                        }
+                        pts
+                    }
+                    slicePolylineBetweenStops(
+                        points = allCoords,
+                        startLat = startStopFinal.lat,
+                        startLon = startStopFinal.lon,
+                        endLat = endStopFinal.lat,
+                        endLon = endStopFinal.lon
+                    )
+                }.getOrElse { emptyList() }
+            } else {
+                emptyList()
+            }
+
+            val legPolyline = if (journeyPolyline.size >= 2) {
+                journeyPolyline
+            } else {
+                val polyDescs = extractArray(chosenLeg["PolylineGroup"]?.jsonObject?.get("polylineDesc"))
+                polyDescs.flatMap { desc ->
+                    val crd = extractArray(desc.jsonObject["crd"])
+                    val pts = mutableListOf<RmvRoutePointDto>()
+                    var i = 0
+                    while (i + 1 < crd.size) {
+                        val lon = crd[i].jsonPrimitive.doubleOrNull
+                        val lat = crd[i + 1].jsonPrimitive.doubleOrNull
+                        if (lat != null && lon != null) {
+                            pts.add(RmvRoutePointDto(lat = lat, lon = lon))
+                        }
+                        i += 2
+                    }
+                    pts
+                }
+            }
+
+            val hasExactPoly = legPolyline.size >= 2
+            val finalWaypoints = if (hasExactPoly) {
+                legPolyline
+            } else {
+                stopPoints.ifEmpty {
+                    listOfNotNull(
+                        startStopFinal.lat?.let { sLat -> startStopFinal.lon?.let { sLon -> RmvRoutePointDto(sLat, sLon, startStopFinal.name) } },
+                        endStopFinal.lat?.let { eLat -> endStopFinal.lon?.let { eLon -> RmvRoutePointDto(eLat, eLon, endStopFinal.name) } }
+                    )
+                }
+            }
+
+            val response = RmvBusRouteResponse(
+                success = true,
+                source = "rmv_live",
+                line = legLine,
+                startStop = startStopFinal,
+                endStop = endStopFinal,
+                waypoints = finalWaypoints,
+                isExactPolyline = hasExactPoly
+            )
+            routeCache[cacheKey] = nowMs to response
+            response
+        } catch (e: Exception) {
+            RmvBusRouteResponse(
+                success = false,
+                source = "error",
+                message = "RMV-Routenabfrage fehlgeschlagen: ${e.message}"
+            )
+        }
+    }
+
+    private fun slicePolylineBetweenStops(
+        points: List<RmvRoutePointDto>,
+        startLat: Double?,
+        startLon: Double?,
+        endLat: Double?,
+        endLon: Double?
+    ): List<RmvRoutePointDto> {
+        if (points.size < 2 || startLat == null || startLon == null || endLat == null || endLon == null) {
+            return emptyList()
+        }
+        var startIdx = 0
+        var bestStartDist = Double.MAX_VALUE
+        for (i in points.indices) {
+            val d = (points[i].lat - startLat) * (points[i].lat - startLat) +
+                (points[i].lon - startLon) * (points[i].lon - startLon)
+            if (d < bestStartDist) {
+                bestStartDist = d
+                startIdx = i
+            }
+        }
+        var endIdx = startIdx
+        var bestEndDist = Double.MAX_VALUE
+        for (i in startIdx until points.size) {
+            val d = (points[i].lat - endLat) * (points[i].lat - endLat) +
+                (points[i].lon - endLon) * (points[i].lon - endLon)
+            if (d < bestEndDist) {
+                bestEndDist = d
+                endIdx = i
+            }
+        }
+        return if (endIdx > startIdx) points.subList(startIdx, endIdx + 1) else emptyList()
+    }
+
     private fun resolveStop(stopId: String?, stopName: String, apiKey: String): RmvStopDto? {
         if (!stopId.isNullOrBlank()) {
+            val cachedByName = stopIdCache[stopName.lowercase()]
+            if (cachedByName != null && cachedByName.id == stopId && cachedByName.lat != null && cachedByName.lon != null) {
+                return cachedByName
+            }
             return RmvStopDto(id = stopId, extId = stopId, name = stopName)
         }
         stopIdCache[stopName.lowercase()]?.let { return it }
@@ -301,7 +549,9 @@ object RmvTransitService {
             ?: first["id"]?.jsonPrimitive?.contentOrNull
             ?: return null
         val name = first["name"]?.jsonPrimitive?.contentOrNull ?: stopName
-        val dto = RmvStopDto(id = id, extId = id, name = name)
+        val lat = first["lat"]?.jsonPrimitive?.doubleOrNull
+        val lon = first["lon"]?.jsonPrimitive?.doubleOrNull
+        val dto = RmvStopDto(id = id, extId = id, name = name, lat = lat, lon = lon)
         stopIdCache[stopName.lowercase()] = dto
         return dto
     }

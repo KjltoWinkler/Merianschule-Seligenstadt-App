@@ -3,10 +3,18 @@ package de.kjltowinkler.msapp.data.schoolway
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.kjltowinkler.msapp.data.backend.createPlatformHttpClient
 import de.kjltowinkler.msapp.data.storage.PlatformStorage
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Datenmodell für die Konfiguration "Mein Schulweg".
@@ -16,8 +24,12 @@ import kotlinx.serialization.json.Json
 data class SchoolWayConfig(
     val morningStartStop: String = "Mainhausen-Zellhausen Wiesenstraße",
     val morningStartStopId: String = "",
+    val morningStartLat: Double? = null,
+    val morningStartLon: Double? = null,
     val morningEndStop: String = "Seligenstadt Würzburger Straße (Kleingärten)",
     val morningEndStopId: String = "",
+    val morningEndLat: Double? = null,
+    val morningEndLon: Double? = null,
     val afternoonEndStop: String = "Mainhausen-Zellhausen Wiesenstraße",
     val afternoonEndStopId: String = "",
     val walkingMinutes: Int = 5,
@@ -93,13 +105,23 @@ object SchoolWayRepository {
         startStop: String,
         endStop: String,
         startStopId: String = currentConfig.morningStartStopId,
-        endStopId: String = currentConfig.morningEndStopId
+        endStopId: String = currentConfig.morningEndStopId,
+        startLat: Double? = currentConfig.morningStartLat,
+        startLon: Double? = currentConfig.morningStartLon,
+        endLat: Double? = currentConfig.morningEndLat,
+        endLon: Double? = currentConfig.morningEndLon
     ) {
+        val startChanged = startStop != currentConfig.morningStartStop
+        val endChanged = endStop != currentConfig.morningEndStop
         currentConfig = currentConfig.copy(
             morningStartStop = startStop,
             morningStartStopId = startStopId,
+            morningStartLat = if (startChanged && startLat == currentConfig.morningStartLat) null else startLat,
+            morningStartLon = if (startChanged && startLon == currentConfig.morningStartLon) null else startLon,
             morningEndStop = endStop,
-            morningEndStopId = endStopId
+            morningEndStopId = endStopId,
+            morningEndLat = if (endChanged && endLat == currentConfig.morningEndLat) null else endLat,
+            morningEndLon = if (endChanged && endLon == currentConfig.morningEndLon) null else endLon
         )
         persistConfig()
         de.kjltowinkler.msapp.data.settings.SettingsRepository.updateSchoolWay(currentConfig)
@@ -170,14 +192,97 @@ object SchoolWayRepository {
         } catch (_: Throwable) {}
     }
 
+    private val directRmvClient by lazy { createPlatformHttpClient() }
+    private val directRmvJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    private suspend fun fetchDirectRmvDepartures(
+        stopName: String,
+        destName: String,
+        lineFilter: String
+    ): RmvDeparturesResponse? {
+        val cleanName = stopName.trim()
+        if (cleanName.isBlank()) return null
+        val key = "afaf1ef1-1fc8-4654-b90a-45d583ee7985"
+        return runCatching {
+            val stopUrl = "https://www.rmv.de/hapi/location.name?accessId=$key&input=${cleanName.encodeURLParameter()}&format=json&type=S&maxNo=5"
+            val stopBody = directRmvClient.get(stopUrl).bodyAsText()
+            val stopRoot = directRmvJson.parseToJsonElement(stopBody).jsonObject
+            val stops = stopRoot["stopLocationOrCoordLocation"]?.jsonArray.orEmpty()
+                .mapNotNull { it.jsonObject["StopLocation"]?.jsonObject }
+            val chosen = stops.firstOrNull {
+                it["name"]?.jsonPrimitive?.content?.equals(cleanName, ignoreCase = true) == true
+            } ?: stops.firstOrNull() ?: return null
+            val extId = chosen["extId"]?.jsonPrimitive?.content
+                ?: chosen["id"]?.jsonPrimitive?.content ?: return null
+            val resolvedName = chosen["name"]?.jsonPrimitive?.content ?: cleanName
+
+            val boardUrl = "https://www.rmv.de/hapi/departureBoard?accessId=$key&id=${extId.encodeURLParameter()}&format=json&duration=120"
+            val boardBody = directRmvClient.get(boardUrl).bodyAsText()
+            val boardRoot = directRmvJson.parseToJsonElement(boardBody).jsonObject
+            val rawDeps = boardRoot["Departure"]?.jsonArray.orEmpty()
+            val normFilter = lineFilter.trim().replace(" ", "").replace("-", "")
+
+            val parsed = rawDeps.mapNotNull { elem ->
+                val obj = elem.jsonObject
+                val prod = obj["ProductAtStop"]?.jsonObject
+                val rawLine = prod?.get("line")?.jsonPrimitive?.content
+                    ?: obj["name"]?.jsonPrimitive?.content
+                    ?: ""
+                val cleanLine = rawLine.trim().removePrefix("Bus").trim()
+                if (normFilter.isNotBlank()) {
+                    val normLine = cleanLine.replace(" ", "").replace("-", "")
+                    if (!normLine.contains(normFilter, ignoreCase = true)) return@mapNotNull null
+                }
+                val plannedTime = obj["time"]?.jsonPrimitive?.content?.take(5) ?: return@mapNotNull null
+                val rtTime = obj["rtTime"]?.jsonPrimitive?.content?.take(5)
+                val cancelled = obj["cancelled"]?.jsonPrimitive?.booleanOrNull ?: false
+                val direction = obj["direction"]?.jsonPrimitive?.content ?: destName
+                val platform = obj["rtTrack"]?.jsonPrimitive?.content ?: obj["track"]?.jsonPrimitive?.content
+
+                val delayMin = if (rtTime != null) {
+                    val pParts = plannedTime.split(":")
+                    val rParts = rtTime.split(":")
+                    if (pParts.size == 2 && rParts.size == 2) {
+                        val pM = (pParts[0].toIntOrNull() ?: 0) * 60 + (pParts[1].toIntOrNull() ?: 0)
+                        val rM = (rParts[0].toIntOrNull() ?: 0) * 60 + (rParts[1].toIntOrNull() ?: 0)
+                        (rM - pM).coerceAtLeast(0)
+                    } else 0
+                } else 0
+
+                RmvDepartureDto(
+                    line = cleanLine.ifBlank { rawLine },
+                    direction = direction,
+                    plannedTime = plannedTime,
+                    realtimeTime = rtTime,
+                    delayMinutes = delayMin,
+                    cancelled = cancelled,
+                    platform = platform,
+                    stopName = resolvedName
+                )
+            }
+
+            RmvDeparturesResponse(
+                success = true,
+                source = "rmv_live",
+                stopName = resolvedName,
+                stopId = extId,
+                departures = parsed
+            )
+        }.getOrNull()
+    }
+
     suspend fun refreshDepartures(isMorningDirection: Boolean = true): Result<RmvDeparturesResponse> {
         isLoadingDepartures = true
         val config = currentConfig
         val stopId = if (isMorningDirection) config.morningStartStopId else config.morningEndStopId
         val stopName = if (isMorningDirection) config.morningStartStop else config.morningEndStop
-        val destName = if (isMorningDirection) config.morningEndStop else config.afternoonEndStop
+        val destName = if (isMorningDirection) {
+            config.morningEndStop
+        } else {
+            config.afternoonEndStop.ifBlank { config.morningStartStop }
+        }
 
-        val result = de.kjltowinkler.msapp.data.backend.BackendApiClient.getTransitDepartures(
+        val backendResult = de.kjltowinkler.msapp.data.backend.BackendApiClient.getTransitDepartures(
             stopId = stopId,
             stopName = stopName,
             destName = destName,
@@ -185,7 +290,15 @@ object SchoolWayRepository {
             duration = 120
         )
 
-        result.onSuccess { response ->
+        val backendResp = backendResult.getOrNull()
+        val finalResult = if (backendResp != null && backendResp.source == "rmv_live") {
+            backendResult
+        } else {
+            val direct = fetchDirectRmvDepartures(stopName, destName, config.busLine)
+            if (direct != null) Result.success(direct) else backendResult
+        }
+
+        finalResult.onSuccess { response ->
             liveDepartures = response.departures
             liveSource = response.source
             liveStatusMessage = response.message
@@ -194,11 +307,15 @@ object SchoolWayRepository {
             val m = now.minute.toString().padStart(2, '0')
             lastUpdatedText = "$h:$m Uhr"
             persistDepartures(response.departures)
+            SchoolWayPlanner.checkAndNotifyDelays(response.departures)
+            if (!isMorningDirection) {
+                SchoolWayPlanner.checkAndNotifyRelaxedDismissal(response.departures)
+            }
         }.onFailure { err ->
             liveStatusMessage = err.message ?: "Verbindung fehlgeschlagen"
         }
 
         isLoadingDepartures = false
-        return result
+        return finalResult
     }
 }

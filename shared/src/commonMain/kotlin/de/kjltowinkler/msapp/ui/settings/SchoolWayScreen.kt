@@ -135,15 +135,13 @@ fun SchoolWayScreen(
                     onClick = onBackClicked,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(backButtonBg)
                         .handCursor()
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_arrow_back),
                         contentDescription = "Zurück",
                         tint = textPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
