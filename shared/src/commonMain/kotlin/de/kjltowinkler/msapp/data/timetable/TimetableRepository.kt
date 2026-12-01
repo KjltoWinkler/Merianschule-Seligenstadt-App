@@ -658,10 +658,6 @@ object TimetableRepository {
     // Reaktiver Speicher für die Wochentage (ermöglicht Hinzufügen/Bearbeiten über den FAB)
     private val timetableMap = mutableStateMapOf<TimetableDay, List<TimetableLesson>>()
 
-    init {
-        loadFromCache()
-    }
-
     /**
      * Liefert die statischen Fallback-Stunden (Designentwurf), falls kein Cache und kein Server verfügbar ist.
      */
@@ -751,6 +747,11 @@ object TimetableRepository {
         "ARBEITSLEHRE" to "Arbeitslehre",
         "DAZ" to "Deutsch als Zweitsprache"
     )
+
+    // Muss nach subjectDictionary stehen, da loadFromCache() -> applyTimetableDto() -> resolveSubjectName() darauf zugreift.
+    init {
+        loadFromCache()
+    }
 
     /**
      * Löst Fachkürzel wie "E" oder "D" in vollständige deutsche Wörter auf ("Englisch", "Deutsch").
