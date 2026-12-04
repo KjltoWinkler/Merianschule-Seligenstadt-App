@@ -214,11 +214,18 @@ object RmvTransitService {
         stopName: String,
         destName: String?,
         lineFilter: String?,
-        durationMinutes: Int = 90
+        durationMinutes: Int = 90,
+        date: String? = null,
+        time: String? = null,
+        destStopId: String? = null,
+        searchForArrival: Boolean = false
     ): RmvDeparturesResponse {
         val cleanName = stopName.trim().ifBlank { "Mainhausen-Zellhausen Wiesenstraße" }
+        val cleanDest = destName?.trim().orEmpty()
         val cleanLine = lineFilter?.trim().orEmpty()
-        val cacheKey = "${stopId.orEmpty()}|$cleanName|${destName.orEmpty()}|$cleanLine|$durationMinutes"
+        val cleanDate = date?.trim()?.takeIf { Regex("""\d{4}-\d{2}-\d{2}""").matches(it) }
+        val cleanTime = time?.trim()?.takeIf { Regex("""\d{2}:\d{2}""").matches(it) }
+        val cacheKey = "${stopId.orEmpty()}|$cleanName|${destStopId.orEmpty()}|$cleanDest|$cleanLine|$durationMinutes|${cleanDate.orEmpty()}|${cleanTime.orEmpty()}|$searchForArrival"
         val nowMs = System.currentTimeMillis()
         departureCache[cacheKey]?.let { (ts, cached) ->
             if (nowMs - ts < CACHE_TTL_MS) return cached
@@ -235,42 +242,73 @@ object RmvTransitService {
             val resolvedStop = resolveStop(stopId, cleanName, apiKey)
                 ?: return buildFallbackDepartures(cleanName, destName, cleanLine, "Haltestelle '$cleanName' nicht bei RMV gefunden.")
 
-            val url = "$RMV_BASE_URL/departureBoard?accessId=$apiKey&id=${URLEncoder.encode(resolvedStop.id, StandardCharsets.UTF_8)}&format=json&duration=${durationMinutes.coerceIn(15, 240)}"
-            val body = httpGet(url)
-            val root = json.parseToJsonElement(body).jsonObject
-            val rawDeps = extractArray(root["Departure"])
+            val dateParam = cleanDate?.let { "&date=$it" }.orEmpty()
+            val timeParam = cleanTime?.let { "&time=$it" }.orEmpty()
+            val normFilter = cleanLine.replace(" ", "").replace("-", "")
 
-            val parsed = rawDeps.mapNotNull { elem ->
-                val obj = elem.jsonObject
-                val line = obj["ProductAtStop"]?.jsonObject?.get("line")?.jsonPrimitive?.contentOrNull
-                    ?: obj["name"]?.jsonPrimitive?.contentOrNull?.trim()
-                    ?: return@mapNotNull null
-
-                if (cleanLine.isNotBlank() && !line.contains(cleanLine, ignoreCase = true)) {
-                    return@mapNotNull null
+            // Wenn eine Zielhaltestelle angegeben ist, bevorzugen wir die RMV-/trip-Abfrage:
+            // Diese liefert ausschließlich Verbindungen von Einstiegshaltestelle -> Zielhaltestelle
+            // inklusive exakter Ankunftszeit am Ziel.
+            val tripDepartures = if (cleanDest.isNotBlank() || !destStopId.isNullOrBlank()) {
+                val resolvedDest = resolveStop(destStopId, cleanDest, apiKey)
+                if (resolvedDest != null && resolvedDest.id != resolvedStop.id) {
+                    fetchTripsAsDepartures(
+                        apiKey = apiKey,
+                        origin = resolvedStop,
+                        dest = resolvedDest,
+                        normLineFilter = normFilter,
+                        dateParam = dateParam,
+                        timeParam = timeParam,
+                        searchForArrival = searchForArrival
+                    )
+                } else {
+                    emptyList()
                 }
+            } else {
+                emptyList()
+            }
 
-                val direction = obj["direction"]?.jsonPrimitive?.contentOrNull ?: destName ?: "Seligenstadt"
-                val plannedRaw = obj["time"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val rtRaw = obj["rtTime"]?.jsonPrimitive?.contentOrNull
-                val cancelled = obj["cancelled"]?.jsonPrimitive?.booleanOrNull == true
-                val platform = obj["rtTrack"]?.jsonPrimitive?.contentOrNull
-                    ?: obj["track"]?.jsonPrimitive?.contentOrNull
+            val parsed = if (tripDepartures.isNotEmpty()) {
+                tripDepartures
+            } else {
+                val url = "$RMV_BASE_URL/departureBoard?accessId=$apiKey&id=${URLEncoder.encode(resolvedStop.id, StandardCharsets.UTF_8)}&format=json&duration=${durationMinutes.coerceIn(15, 240)}$dateParam$timeParam"
+                val body = httpGet(url)
+                val root = json.parseToJsonElement(body).jsonObject
+                val rawDeps = extractArray(root["Departure"])
 
-                val plannedTime = normalizeHhMm(plannedRaw)
-                val realtimeTime = rtRaw?.let { normalizeHhMm(it) }
-                val delayMinutes = calculateDelayMinutes(plannedTime, realtimeTime)
+                rawDeps.mapNotNull { elem ->
+                    val obj = elem.jsonObject
+                    val line = obj["ProductAtStop"]?.jsonObject?.get("line")?.jsonPrimitive?.contentOrNull
+                        ?: obj["name"]?.jsonPrimitive?.contentOrNull?.trim()
+                        ?: return@mapNotNull null
 
-                RmvDepartureDto(
-                    line = line,
-                    direction = direction,
-                    plannedTime = plannedTime,
-                    realtimeTime = realtimeTime,
-                    delayMinutes = delayMinutes,
-                    cancelled = cancelled,
-                    platform = platform,
-                    stopName = resolvedStop.name
-                )
+                    if (normFilter.isNotBlank()) {
+                        val normLine = line.replace(" ", "").replace("-", "")
+                        if (!normLine.contains(normFilter, ignoreCase = true)) return@mapNotNull null
+                    }
+
+                    val direction = obj["direction"]?.jsonPrimitive?.contentOrNull ?: destName ?: "Seligenstadt"
+                    val plannedRaw = obj["time"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val rtRaw = obj["rtTime"]?.jsonPrimitive?.contentOrNull
+                    val cancelled = obj["cancelled"]?.jsonPrimitive?.booleanOrNull == true
+                    val platform = obj["rtTrack"]?.jsonPrimitive?.contentOrNull
+                        ?: obj["track"]?.jsonPrimitive?.contentOrNull
+
+                    val plannedTime = normalizeHhMm(plannedRaw)
+                    val realtimeTime = rtRaw?.let { normalizeHhMm(it) }
+                    val delayMinutes = calculateDelayMinutes(plannedTime, realtimeTime)
+
+                    RmvDepartureDto(
+                        line = line,
+                        direction = direction,
+                        plannedTime = plannedTime,
+                        realtimeTime = realtimeTime,
+                        delayMinutes = delayMinutes,
+                        cancelled = cancelled,
+                        platform = platform,
+                        stopName = resolvedStop.name
+                    )
+                }
             }
 
             val response = RmvDeparturesResponse(
@@ -284,6 +322,95 @@ object RmvTransitService {
             response
         } catch (e: Exception) {
             buildFallbackDepartures(cleanName, destName, cleanLine, "RMV-Liveabfrage fehlgeschlagen (${e.message}), Fahrplan-Fallback aktiv.")
+        }
+    }
+
+    private fun fetchTripsAsDepartures(
+        apiKey: String,
+        origin: RmvStopDto,
+        dest: RmvStopDto,
+        normLineFilter: String,
+        dateParam: String,
+        timeParam: String,
+        searchForArrival: Boolean = false
+    ): List<RmvDepartureDto> {
+        return try {
+            val modeParam = if (searchForArrival) "&searchForArrival=1" else "&numF=6"
+            val url = "$RMV_BASE_URL/trip?accessId=$apiKey" +
+                "&originId=${URLEncoder.encode(origin.id, StandardCharsets.UTF_8)}" +
+                "&destId=${URLEncoder.encode(dest.id, StandardCharsets.UTF_8)}" +
+                "&format=json$modeParam$dateParam$timeParam"
+            val body = httpGet(url)
+            val root = json.parseToJsonElement(body).jsonObject
+            val trips = extractArray(root["Trip"])
+            trips.mapNotNull { tripElem ->
+                val legs = extractArray(tripElem.jsonObject["LegList"]?.jsonObject?.get("Leg"))
+                    .map { it.jsonObject }
+                val jnyLegs = legs.filter { leg ->
+                    val legType = leg["type"]?.jsonPrimitive?.contentOrNull
+                    legType == null || legType.equals("JNY", ignoreCase = true)
+                }
+                val firstLeg = jnyLegs.firstOrNull() ?: return@mapNotNull null
+                val lastLeg = jnyLegs.lastOrNull() ?: firstLeg
+
+                val prodObj = firstLeg["Product"]?.let { elem ->
+                    when (elem) {
+                        is JsonArray -> elem.firstOrNull()?.jsonObject
+                        is JsonObject -> elem
+                        else -> null
+                    }
+                }
+                val rawLine = prodObj?.get("line")?.jsonPrimitive?.contentOrNull
+                    ?: firstLeg["name"]?.jsonPrimitive?.contentOrNull
+                    ?: return@mapNotNull null
+                val cleanLine = rawLine.trim().removePrefix("Bus").trim().ifBlank { rawLine.trim() }
+
+                if (normLineFilter.isNotBlank()) {
+                    val normLine = cleanLine.replace(" ", "").replace("-", "")
+                    if (!normLine.contains(normLineFilter, ignoreCase = true)) return@mapNotNull null
+                }
+
+                val originObj = firstLeg["Origin"]?.jsonObject ?: return@mapNotNull null
+                val destObj = lastLeg["Destination"]?.jsonObject ?: return@mapNotNull null
+
+                val plannedRaw = originObj["time"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val rtRaw = originObj["rtTime"]?.jsonPrimitive?.contentOrNull
+                val cancelled = (firstLeg["cancelled"]?.jsonPrimitive?.booleanOrNull == true) ||
+                    (originObj["cancelled"]?.jsonPrimitive?.booleanOrNull == true)
+                val platform = originObj["rtTrack"]?.jsonPrimitive?.contentOrNull
+                    ?: originObj["track"]?.jsonPrimitive?.contentOrNull
+                val direction = firstLeg["direction"]?.jsonPrimitive?.contentOrNull ?: dest.name
+
+                val plannedTime = normalizeHhMm(plannedRaw)
+                val realtimeTime = rtRaw?.let { normalizeHhMm(it) }
+                val delayMinutes = calculateDelayMinutes(plannedTime, realtimeTime)
+
+                val arrRaw = destObj["rtTime"]?.jsonPrimitive?.contentOrNull
+                    ?: destObj["time"]?.jsonPrimitive?.contentOrNull
+                val arrivalTime = arrRaw?.let { normalizeHhMm(it) }
+
+                val depEff = realtimeTime ?: plannedTime
+                val durationMin = if (arrivalTime != null) {
+                    val depM = depEff.split(":").let { (h, m) -> (h.toIntOrNull() ?: 0) * 60 + (m.toIntOrNull() ?: 0) }
+                    val arrM = arrivalTime.split(":").let { (h, m) -> (h.toIntOrNull() ?: 0) * 60 + (m.toIntOrNull() ?: 0) }
+                    (arrM - depM).takeIf { it in 1..180 }
+                } else null
+
+                RmvDepartureDto(
+                    line = cleanLine,
+                    direction = direction,
+                    plannedTime = plannedTime,
+                    realtimeTime = realtimeTime,
+                    delayMinutes = delayMinutes,
+                    cancelled = cancelled,
+                    platform = platform,
+                    stopName = origin.name,
+                    arrivalTimeAtSchool = arrivalTime,
+                    tripDurationMinutes = durationMin
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

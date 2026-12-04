@@ -3,6 +3,8 @@ package de.kjltowinkler.msapp.wear.presentation
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import androidx.wear.tiles.TileService
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,7 @@ import de.kjltowinkler.msapp.wear.presentation.screens.WearSubstitutionScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearTasksScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearTimetableScreen
 import de.kjltowinkler.msapp.wear.presentation.theme.WearAppTheme
+import de.kjltowinkler.msapp.wear.tiles.TasksTileService
 import de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,6 +69,10 @@ class MainActivity : ComponentActivity() {
         if (BackendApiClient.isLoggedIn) {
             currentScreenState.value = WearAppState.HOME
             TasksRepository.startRealtimeSync()
+            lifecycleScope.launch {
+                SettingsRepository.syncWithServer()
+                TasksRepository.reloadAndSync()
+            }
         } else {
             currentScreenState.value = WearAppState.PROMPT
         }
@@ -118,6 +125,13 @@ fun WearApp(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    // Aufgaben-Tile bei jeder lokalen oder WebSocket-Änderung automatisch aktualisieren
+    LaunchedEffect(Unit) {
+        TasksRepository.tasksChangedEvents.collect {
+            TileService.getUpdater(context).requestUpdate(TasksTileService::class.java)
+        }
+    }
 
     // Eingehende Session vom Smartphone empfangen und automatisch speichern
     LaunchedEffect(Unit) {

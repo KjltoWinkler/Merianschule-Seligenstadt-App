@@ -24,12 +24,20 @@ object SchoolWayPlanner {
     private const val KEY_LAST_RELAXED_DISMISSAL = "schoolway_last_relaxed_dismissal"
     private const val DEFAULT_ESTIMATED_RIDE_MINUTES = 15
 
-    fun calculateMorningPlan(
-        config: SchoolWayConfig = SchoolWayRepository.currentConfig,
-        departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures,
-        today: SimpleDate = getTodayDate(),
-        now: SimpleTime = getCurrentTime()
-    ): SchoolWayMorningPlan {
+    private data class FirstLessonInfo(
+        val targetDay: TimetableDay,
+        val isToday: Boolean,
+        val targetDayLabel: String,
+        val firstLessonStartTime: String,
+        val firstLessonSubject: String,
+        val firstLessonMinutes: Int,
+        val isFirstPeriodCancelled: Boolean
+    )
+
+    private fun resolveFirstLessonInfo(
+        today: SimpleDate,
+        now: SimpleTime
+    ): FirstLessonInfo {
         val targetDay = getInitialTimetableDay(today = today, now = now)
         val todayDay = mapDayOfWeekToTimetableDay(today.dayOfWeek)
         val isToday = (targetDay == todayDay)
@@ -63,13 +71,115 @@ object SchoolWayPlanner {
         } ?: "Unterricht"
 
         val firstLessonMinutes = parseMinutes(firstLessonStartTime) ?: (8 * 60)
+
+        return FirstLessonInfo(
+            targetDay = targetDay,
+            isToday = isToday,
+            targetDayLabel = targetDayLabel,
+            firstLessonStartTime = firstLessonStartTime,
+            firstLessonSubject = firstLessonSubject,
+            firstLessonMinutes = firstLessonMinutes,
+            isFirstPeriodCancelled = isFirstPeriodCancelled
+        )
+    }
+
+    /**
+     * Liefert (YYYY-MM-DD, HH:MM) für die RMV-Abfrage, wenn für einen zukünftigen Schultag
+     * (z.B. abends für morgen früh) oder sehr früh am Morgen geplant wird.
+     * Gibt null zurück, wenn Live-Abfahrten ab jetzt abgefragt werden sollen.
+     */
+    fun getTargetMorningQueryDateTime(
+        today: SimpleDate = getTodayDate(),
+        now: SimpleTime = getCurrentTime()
+    ): Pair<String, String>? {
+        val info = resolveFirstLessonInfo(today = today, now = now)
         val nowMinutes = now.hour * 60 + now.minute
 
+        if (info.isToday && nowMinutes >= info.firstLessonMinutes - 120) {
+            return null
+        }
+
+        val targetDate = if (info.isToday) {
+            today
+        } else {
+            val targetDow = mapTimetableDayToDayOfWeek(info.targetDay)
+            val daysAhead = ((targetDow - today.dayOfWeek) + 7) % 7
+            today.plusDays(if (daysAhead == 0) 7 else daysAhead)
+        }
+        return targetDate.toIsoString() to info.firstLessonStartTime
+    }
+
+    /**
+     * Liefert (YYYY-MM-DD, HH:MM) für die RMV-Abfrage einer beliebigen Unterrichts-Startzeit
+     * (z.B. 07:40, 08:30, 09:35) am nächsten relevanten Schultag.
+     */
+    fun getQueryDateTimeForStartTime(
+        startTime: String,
+        today: SimpleDate = getTodayDate(),
+        now: SimpleTime = getCurrentTime()
+    ): Pair<String, String> {
+        val info = resolveFirstLessonInfo(today = today, now = now)
+        val targetDate = if (info.isToday) {
+            today
+        } else {
+            val targetDow = mapTimetableDayToDayOfWeek(info.targetDay)
+            val daysAhead = ((targetDow - today.dayOfWeek) + 7) % 7
+            today.plusDays(if (daysAhead == 0) 7 else daysAhead)
+        }
+        val startMinutes = parseMinutes(startTime) ?: (8 * 60)
+        return targetDate.toIsoString() to formatMinutes(startMinutes)
+    }
+
+    /**
+     * Liefert alle im Stundenplan vorkommenden morgendlichen Unterrichts-Startzeiten
+     * als Liste von (startTime, label), z.B. ("07:40", "1. Std. (07:40)").
+     */
+    fun getAvailableMorningStartTimes(): List<Pair<String, String>> {
+        val byStartTime = linkedMapOf<String, Int>()
+        TimetableDay.entries.forEach { day ->
+            TimetableRepository.getLessonsForDay(day).forEach { lesson ->
+                val start = lesson.timeRange.substringBefore("-").trim()
+                val mins = parseMinutes(start) ?: return@forEach
+                if (mins < 12 * 60 && start !in byStartTime) {
+                    byStartTime[start] = lesson.periodNumber
+                }
+            }
+        }
+        if (byStartTime.isEmpty()) {
+            return listOf(
+                "07:40" to "1. Std. (07:40)",
+                "08:30" to "2. Std. (08:30)",
+                "09:35" to "3. Std. (09:35)"
+            )
+        }
+        return byStartTime.entries
+            .sortedBy { parseMinutes(it.key) ?: Int.MAX_VALUE }
+            .map { (start, period) -> start to "$period. Std. ($start)" }
+    }
+
+    fun calculateMorningPlan(
+        config: SchoolWayConfig = SchoolWayRepository.currentConfig,
+        departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures,
+        today: SimpleDate = getTodayDate(),
+        now: SimpleTime = getCurrentTime()
+    ): SchoolWayMorningPlan {
+        val info = resolveFirstLessonInfo(today = today, now = now)
+        val isToday = info.isToday
+        val targetDayLabel = info.targetDayLabel
+        val firstLessonStartTime = info.firstLessonStartTime
+        val firstLessonSubject = info.firstLessonSubject
+        val isFirstPeriodCancelled = info.isFirstPeriodCancelled
+        val firstLessonMinutes = info.firstLessonMinutes
+        val nowMinutes = now.hour * 60 + now.minute
+
+        val preferredForStart = config.preferredBusTimesByStart[firstLessonStartTime] ?: config.preferredBusTime
         val recommendedBus = selectBestBus(
             departures = departures,
             firstLessonMinutes = firstLessonMinutes,
             arrivalBufferMinutes = config.arrivalBufferMinutes,
-            nowMinutes = if (isToday) nowMinutes else null
+            nowMinutes = if (isToday) nowMinutes else null,
+            isToday = isToday,
+            preferredBusTime = preferredForStart
         )
 
         val busDepMinutes = recommendedBus?.let { parseMinutes(it.effectiveTime) }
@@ -234,11 +344,55 @@ object SchoolWayPlanner {
         )
     }
 
+    /**
+     * Liefert alle nicht-ausgefallenen Busse aus [departures], die den Schüler rechtzeitig
+     * zu [startTime] (inkl. Ankunftspuffer) zur Schule bringen, aufsteigend sortiert.
+     */
+    fun getPunctualBusesForStartTime(
+        startTime: String,
+        config: SchoolWayConfig = SchoolWayRepository.currentConfig,
+        departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures
+    ): List<RmvDepartureDto> {
+        if (departures.isEmpty()) return emptyList()
+        val startMinutes = parseMinutes(startTime) ?: return emptyList()
+        val targetArrivalMinutes = startMinutes - config.arrivalBufferMinutes
+        return departures
+            .filter { dep ->
+                if (dep.cancelled) return@filter false
+                val depMin = parseMinutes(dep.effectiveTime) ?: return@filter false
+                val arrMin = dep.arrivalTimeAtSchool?.let { parseMinutes(it) }
+                    ?: (depMin + (dep.tripDurationMinutes ?: DEFAULT_ESTIMATED_RIDE_MINUTES))
+                arrMin <= targetArrivalMinutes
+            }
+            .distinctBy { it.plannedTime }
+            .sortedBy { parseMinutes(it.effectiveTime) ?: Int.MAX_VALUE }
+    }
+
+    /**
+     * Liefert alle nicht-ausgefallenen Busse aus [departures], die den Schüler rechtzeitig
+     * zum nächsten Unterrichtsbeginn (inkl. Ankunftspuffer) zur Schule bringen, aufsteigend sortiert.
+     */
+    fun getPunctualMorningBuses(
+        config: SchoolWayConfig = SchoolWayRepository.currentConfig,
+        departures: List<RmvDepartureDto> = SchoolWayRepository.liveDepartures,
+        today: SimpleDate = getTodayDate(),
+        now: SimpleTime = getCurrentTime()
+    ): List<RmvDepartureDto> {
+        val info = resolveFirstLessonInfo(today = today, now = now)
+        return getPunctualBusesForStartTime(
+            startTime = info.firstLessonStartTime,
+            config = config,
+            departures = departures
+        )
+    }
+
     private fun selectBestBus(
         departures: List<RmvDepartureDto>,
         firstLessonMinutes: Int,
         arrivalBufferMinutes: Int,
-        nowMinutes: Int?
+        nowMinutes: Int?,
+        isToday: Boolean,
+        preferredBusTime: String? = null
     ): RmvDepartureDto? {
         if (departures.isEmpty()) return null
 
@@ -251,20 +405,48 @@ object SchoolWayPlanner {
             departures
         }
 
-        val candidates = upcoming.ifEmpty { departures }
+        val candidates = if (isToday) {
+            upcoming.ifEmpty { departures }
+        } else {
+            // Für einen zukünftigen Schultag (z.B. abends für morgen früh) nur Abfahrten
+            // vor Unterrichtsbeginn berücksichtigen, nie späte Abendbusse von heute.
+            upcoming.filter { dep ->
+                val depMin = parseMinutes(dep.effectiveTime) ?: return@filter false
+                depMin <= firstLessonMinutes
+            }
+        }
+        if (candidates.isEmpty()) return null
+
         val activeCandidates = candidates.filter { !it.cancelled }.ifEmpty { candidates }
 
         val targetArrivalMinutes = firstLessonMinutes - arrivalBufferMinutes
-        val bestForSchoolStart = activeCandidates
-            .filter { dep ->
-                val depMin = parseMinutes(dep.effectiveTime) ?: return@filter false
-                val arrMin = dep.arrivalTimeAtSchool?.let { parseMinutes(it) }
-                    ?: (depMin + (dep.tripDurationMinutes ?: DEFAULT_ESTIMATED_RIDE_MINUTES))
-                arrMin <= targetArrivalMinutes
+        val punctualCandidates = activeCandidates.filter { dep ->
+            val depMin = parseMinutes(dep.effectiveTime) ?: return@filter false
+            val arrMin = dep.arrivalTimeAtSchool?.let { parseMinutes(it) }
+                ?: (depMin + (dep.tripDurationMinutes ?: DEFAULT_ESTIMATED_RIDE_MINUTES))
+            arrMin <= targetArrivalMinutes
+        }
+
+        val cleanPreferred = preferredBusTime?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanPreferred != null) {
+            val preferredPunctual = punctualCandidates.firstOrNull {
+                it.plannedTime == cleanPreferred || it.effectiveTime == cleanPreferred
             }
+            if (preferredPunctual != null) return preferredPunctual
+        }
+
+        val bestForSchoolStart = punctualCandidates
             .maxByOrNull { parseMinutes(it.effectiveTime) ?: 0 }
 
-        return bestForSchoolStart ?: activeCandidates.firstOrNull()
+        if (bestForSchoolStart != null) return bestForSchoolStart
+
+        return if (isToday) {
+            activeCandidates.firstOrNull()
+        } else {
+            activeCandidates
+                .filter { (parseMinutes(it.effectiveTime) ?: Int.MAX_VALUE) < firstLessonMinutes }
+                .maxByOrNull { parseMinutes(it.effectiveTime) ?: 0 }
+        }
     }
 
     private fun findCancelledPeriodsForDay(
@@ -315,6 +497,16 @@ object SchoolWayPlanner {
             4 -> TimetableDay.DONNERSTAG
             5 -> TimetableDay.FREITAG
             else -> null
+        }
+    }
+
+    private fun mapTimetableDayToDayOfWeek(day: TimetableDay): Int {
+        return when (day) {
+            TimetableDay.MONTAG -> 1
+            TimetableDay.DIENSTAG -> 2
+            TimetableDay.MITTWOCH -> 3
+            TimetableDay.DONNERSTAG -> 4
+            TimetableDay.FREITAG -> 5
         }
     }
 

@@ -29,6 +29,7 @@ class WearPairingListenerService : WearableListenerService() {
                 TasksRepository.startRealtimeSync()
                 serviceScope.launch {
                     TasksRepository.reloadAndSync()
+                    de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates(applicationContext)
                     PlatformWearPairing.sendPairAckToPhone(messageEvent.sourceNodeId)
                 }
             }
@@ -53,6 +54,7 @@ class WearPairingListenerService : WearableListenerService() {
                 TasksRepository.startRealtimeSync()
                 serviceScope.launch {
                     TasksRepository.reloadAndSync()
+                    de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates(applicationContext)
                     PlatformWearPairing.sendPairAckToPhone()
                 }
                 PlatformWearPairing.handleIncomingMessage(

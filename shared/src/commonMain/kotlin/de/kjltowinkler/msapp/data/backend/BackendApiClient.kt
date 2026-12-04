@@ -875,16 +875,24 @@ object BackendApiClient {
     suspend fun getTransitDepartures(
         stopId: String = "",
         stopName: String,
+        destStopId: String = "",
         destName: String = "",
         line: String = "",
-        duration: Int = 90
+        duration: Int = 90,
+        date: String = "",
+        time: String = "",
+        searchForArrival: Boolean = false
     ): Result<de.kjltowinkler.msapp.data.schoolway.RmvDeparturesResponse> = runCatching {
         val response = client.get("$serverUrl/api/transit/departures") {
             if (stopId.isNotBlank()) parameter("stopId", stopId)
             parameter("stopName", stopName)
+            if (destStopId.isNotBlank()) parameter("destStopId", destStopId)
             if (destName.isNotBlank()) parameter("destName", destName)
             if (line.isNotBlank()) parameter("line", line)
             parameter("duration", duration)
+            if (date.isNotBlank()) parameter("date", date)
+            if (time.isNotBlank()) parameter("time", time)
+            if (searchForArrival) parameter("searchForArrival", true)
             header(io.ktor.http.HttpHeaders.CacheControl, "no-cache")
         }
         val body = response.bodyAsText()

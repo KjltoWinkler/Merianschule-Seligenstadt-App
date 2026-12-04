@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.kjltowinkler.msapp.ui.components.handCursor
+import de.kjltowinkler.msapp.data.schoolway.SchoolWayPlanner
 import de.kjltowinkler.msapp.data.schoolway.SchoolWayRepository
 import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
 import de.kjltowinkler.msapp.ui.components.PredictiveBackContainer
@@ -56,9 +58,11 @@ fun SchoolWayScreen(
     useMaterialYou: Boolean = true
 ) {
     val config = SchoolWayRepository.currentConfig
+    val departures = SchoolWayRepository.liveDepartures
     var activeStopSheet by remember { mutableStateOf<StopSelectionTarget?>(null) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showBusLineDialog by remember { mutableStateOf(false) }
+    var showBusTimeDialog by remember { mutableStateOf(false) }
 
     // Bei geöffnetem Dropdown-Menü schließt die Zurück-Geste dieses Menü
     PredictiveBackContainer(
@@ -240,6 +244,124 @@ fun SchoolWayScreen(
                         subtitleColor = textSecondary,
                         onClick = { showBusLineDialog = true }
                     )
+
+                    HorizontalDivider(thickness = 1.dp, color = dividerColor)
+
+                    // Item 4: Bevorzugter Bus (Abfahrtszeit je Unterrichtsbeginn wählen)
+                    val busSummary = if (config.preferredBusTimesByStart.isNotEmpty()) {
+                        config.preferredBusTimesByStart.entries
+                            .sortedBy { SchoolWayPlanner.parseMinutes(it.key) ?: Int.MAX_VALUE }
+                            .joinToString(" • ") { "${it.key} → ${it.value} Uhr" }
+                    } else {
+                        config.preferredBusTime?.let { "$it Uhr (pünktlich zum Unterricht)" }
+                            ?: "Automatisch (je nach Unterrichtsbeginn)"
+                    }
+                    SchoolWayItemRow(
+                        title = "Bevorzugter Bus",
+                        subtitle = busSummary,
+                        titleColor = textPrimary,
+                        subtitleColor = textSecondary,
+                        onClick = { showBusTimeDialog = true }
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = dividerColor)
+
+                    // Item 5: Ankunftspuffer an der Zielhaltestelle vor Unterrichtsbeginn
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                    ) {
+                        Text(
+                            text = "Puffer vor Unterrichtsbeginn",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.5.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = textPrimary
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        Text(
+                            text = if (config.arrivalBufferMinutes == 0) {
+                                "Pünktlich zum Unterrichtsbeginn an der Haltestelle"
+                            } else {
+                                "${config.arrivalBufferMinutes} Min. vor Unterrichtsbeginn an der Haltestelle"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = textSecondary,
+                                lineHeight = 21.sp
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 2.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (config.arrivalBufferMinutes > 0) {
+                                        SchoolWayRepository.updateArrivalBufferMinutes(
+                                            (config.arrivalBufferMinutes - 5).coerceAtLeast(0)
+                                        )
+                                    }
+                                },
+                                enabled = config.arrivalBufferMinutes > 0,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_remove),
+                                    contentDescription = "Ankunftspuffer verringern",
+                                    tint = if (config.arrivalBufferMinutes > 0) accentColor else accentColor.copy(alpha = 0.38f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            StepsSlider(
+                                value = config.arrivalBufferMinutes,
+                                onValueChange = { SchoolWayRepository.updateArrivalBufferMinutes(it) },
+                                activeColor = accentColor,
+                                inactiveColor = sliderTrackInactive,
+                                cardBackground = cardBackground,
+                                minValue = 0,
+                                maxValue = 30,
+                                stepSize = 5,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            )
+
+                            Spacer(modifier = Modifier.width(14.dp))
+
+                            IconButton(
+                                onClick = {
+                                    if (config.arrivalBufferMinutes < 30) {
+                                        SchoolWayRepository.updateArrivalBufferMinutes(
+                                            (config.arrivalBufferMinutes + 5).coerceAtMost(30)
+                                        )
+                                    }
+                                },
+                                enabled = config.arrivalBufferMinutes < 30,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_add),
+                                    contentDescription = "Ankunftspuffer erhöhen",
+                                    tint = if (config.arrivalBufferMinutes < 30) accentColor else accentColor.copy(alpha = 0.38f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -509,6 +631,203 @@ fun SchoolWayScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showBusLineDialog = false }) {
+                    Text("Abbrechen")
+                }
+            }
+        )
+    }
+
+    if (showBusTimeDialog) {
+        val plan = remember(config, departures) {
+            SchoolWayPlanner.calculateMorningPlan(config = config, departures = departures)
+        }
+        val startTimes = remember {
+            SchoolWayPlanner.getAvailableMorningStartTimes()
+        }
+        var activeStartTime by remember(showBusTimeDialog) {
+            mutableStateOf(
+                startTimes.firstOrNull { it.first == plan.firstLessonStartTime }?.first
+                    ?: startTimes.first().first
+            )
+        }
+        val draftSelections = remember(showBusTimeDialog) {
+            mutableStateMapOf<String, String>().apply {
+                putAll(config.preferredBusTimesByStart)
+                if (isEmpty() && config.preferredBusTime != null) {
+                    put(plan.firstLessonStartTime, config.preferredBusTime)
+                }
+            }
+        }
+        val departuresByStart = remember(showBusTimeDialog) {
+            mutableStateMapOf<String, List<de.kjltowinkler.msapp.data.schoolway.RmvDepartureDto>>().apply {
+                if (departures.isNotEmpty()) {
+                    put(plan.firstLessonStartTime, departures)
+                }
+            }
+        }
+        var isLoadingForStart by remember { mutableStateOf(false) }
+
+        LaunchedEffect(activeStartTime, showBusTimeDialog) {
+            if (!departuresByStart.containsKey(activeStartTime) ||
+                SchoolWayPlanner.getPunctualBusesForStartTime(
+                    startTime = activeStartTime,
+                    config = config,
+                    departures = departuresByStart[activeStartTime].orEmpty()
+                ).isEmpty()
+            ) {
+                isLoadingForStart = true
+                SchoolWayRepository.fetchMorningDeparturesForStartTime(activeStartTime)
+                    .onSuccess { resp ->
+                        if (resp.departures.isNotEmpty()) {
+                            departuresByStart[activeStartTime] = resp.departures
+                        }
+                    }
+                isLoadingForStart = false
+            }
+        }
+
+        val activeDepartures = departuresByStart[activeStartTime] ?: departures
+        val punctualBuses = remember(activeStartTime, config, activeDepartures) {
+            SchoolWayPlanner.getPunctualBusesForStartTime(
+                startTime = activeStartTime,
+                config = config,
+                departures = activeDepartures
+            )
+        }
+        val selectedTime = draftSelections[activeStartTime]
+
+        AlertDialog(
+            onDismissRequest = { showBusTimeDialog = false },
+            title = { Text("Bevorzugter Bus") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                ) {
+                    Text(
+                        text = "Wähle je nach Unterrichtsbeginn deinen bevorzugten Bus (nur pünktliche Abfahrten):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        startTimes.forEach { (startKey, label) ->
+                            val hasCustom = draftSelections.containsKey(startKey)
+                            FilterChip(
+                                selected = activeStartTime == startKey,
+                                onClick = { activeStartTime = startKey },
+                                label = {
+                                    Text(if (hasCustom) "$label •" else label)
+                                }
+                            )
+                        }
+                    }
+
+                    if (isLoadingForStart) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .handCursor()
+                                .clickable { draftSelections.remove(activeStartTime) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedTime == null,
+                                onClick = { draftSelections.remove(activeStartTime) }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Automatisch",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Spätester pünktlicher Bus vor $activeStartTime Uhr",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = textSecondary
+                                )
+                            }
+                        }
+
+                        if (punctualBuses.isEmpty() && !isLoadingForStart) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Keine pünktlichen Abfahrten vor $activeStartTime Uhr gefunden.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = textSecondary,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        } else {
+                            punctualBuses.forEach { bus ->
+                                val isSelected = selectedTime == bus.plannedTime
+                                val arrivalNote = bus.arrivalTimeAtSchool?.let { "Ankunft ca. $it Uhr" }
+                                    ?: bus.direction
+                                val delayNote = if (bus.delayMinutes > 0) " • +${bus.delayMinutes} Min." else ""
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .handCursor()
+                                        .clickable { draftSelections[activeStartTime] = bus.plannedTime }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = { draftSelections[activeStartTime] = bus.plannedTime }
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "${bus.plannedTime} Uhr (${bus.line})$delayNote",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = arrivalNote,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        SchoolWayRepository.updatePreferredBusTimesByStart(draftSelections.toMap())
+                        showBusTimeDialog = false
+                    }
+                ) {
+                    Text("Speichern")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBusTimeDialog = false }) {
                     Text("Abbrechen")
                 }
             }

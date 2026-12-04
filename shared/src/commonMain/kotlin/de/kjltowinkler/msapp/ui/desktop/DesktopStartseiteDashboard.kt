@@ -158,6 +158,7 @@ fun DesktopStartseiteDashboard(
         // --- 1.5 NEUIGKEITEN & EVENTS KARUSSELL ---
         item {
             val newsList by de.kjltowinkler.msapp.data.news.NewsRepository.newsFlow.collectAsState()
+            val isNewsLoading by de.kjltowinkler.msapp.data.news.NewsRepository.isLoading.collectAsState()
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Neuigkeiten & Schul-Events",
@@ -167,10 +168,35 @@ fun DesktopStartseiteDashboard(
                     ),
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
-                de.kjltowinkler.msapp.ui.home.StartseiteCarousel(
-                    newsItems = newsList,
-                    onItemClick = { item -> selectedNewsItem = item }
-                )
+                if (isNewsLoading && newsList.isEmpty()) {
+                    val shimmerBrush = de.kjltowinkler.msapp.ui.news.rememberArticlesShimmerBrush(useMaterialYou = false)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(0.5f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+                } else {
+                    de.kjltowinkler.msapp.ui.home.StartseiteCarousel(
+                        newsItems = newsList,
+                        onItemClick = { item -> selectedNewsItem = item }
+                    )
+                }
             }
         }
 

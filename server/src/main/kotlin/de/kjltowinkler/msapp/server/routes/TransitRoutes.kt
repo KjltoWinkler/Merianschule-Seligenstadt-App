@@ -41,16 +41,24 @@ fun Route.transitRoutes() {
         get("/departures") {
             val stopId = call.request.queryParameters["stopId"]
             val stopName = call.request.queryParameters["stopName"].orEmpty()
+            val destStopId = call.request.queryParameters["destStopId"]
             val destName = call.request.queryParameters["destName"]
             val line = call.request.queryParameters["line"]
             val duration = call.request.queryParameters["duration"]?.toIntOrNull() ?: 90
+            val date = call.request.queryParameters["date"]?.takeIf { it.isNotBlank() }
+            val time = call.request.queryParameters["time"]?.takeIf { it.isNotBlank() }
+            val searchForArrival = call.request.queryParameters["searchForArrival"]?.toBooleanStrictOrNull() ?: false
 
             val response = RmvTransitService.getDepartures(
                 stopId = stopId,
                 stopName = stopName,
                 destName = destName,
                 lineFilter = line,
-                durationMinutes = duration
+                durationMinutes = duration,
+                date = date,
+                time = time,
+                destStopId = destStopId,
+                searchForArrival = searchForArrival
             )
             call.respond(HttpStatusCode.OK, response)
         }

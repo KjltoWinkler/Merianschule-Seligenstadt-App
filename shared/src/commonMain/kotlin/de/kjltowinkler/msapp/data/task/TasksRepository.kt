@@ -11,6 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -52,6 +55,9 @@ object TasksRepository {
 
     var lastSyncError by mutableStateOf<String?>(null)
         private set
+
+    private val _tasksChangedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val tasksChangedEvents: SharedFlow<Unit> = _tasksChangedEvents.asSharedFlow()
 
     private val repositoryScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var syncJob: Job? = null
@@ -95,6 +101,7 @@ object TasksRepository {
             PlatformStorage.setString(KEY_DIRTY_TASKS, json.encodeToString(_dirtyTaskIds.toList()))
             PlatformStorage.setString(KEY_DIRTY_LISTS, json.encodeToString(_dirtyListIds.toList()))
         }
+        _tasksChangedEvents.tryEmit(Unit)
     }
 
     private fun loadFromCache(): Boolean {
@@ -436,6 +443,7 @@ object TasksRepository {
         PlatformStorage.remove(KEY_PENDING_DEL_LISTS)
         PlatformStorage.remove(KEY_DIRTY_TASKS)
         PlatformStorage.remove(KEY_DIRTY_LISTS)
+        _tasksChangedEvents.tryEmit(Unit)
     }
 
     suspend fun checkPendingInvitations(): List<SharedListInvitation> {

@@ -81,7 +81,8 @@ fun HomeScreen(
     onNotificationsClicked: () -> Unit = {},
     onSettingsClicked: () -> Unit = {},
     onLogoutClicked: () -> Unit = {},
-    useMaterialYou: Boolean = true
+    useMaterialYou: Boolean = true,
+    forceSkeleton: Boolean = false
 ) {
     var showAccountBottomSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -112,7 +113,8 @@ fun HomeScreen(
                 avatarUrl = avatarUrl,
                 onProfileClicked = handleProfileClick,
                 onNotificationsClicked = onNotificationsClicked,
-                useMaterialYou = useMaterialYou
+                useMaterialYou = useMaterialYou,
+                forceSkeleton = forceSkeleton
             )
         }
     }
@@ -153,7 +155,8 @@ fun MobileHomeScreen(
     avatarUrl: String? = null,
     onProfileClicked: () -> Unit = {},
     onNotificationsClicked: () -> Unit = {},
-    useMaterialYou: Boolean = true
+    useMaterialYou: Boolean = true,
+    forceSkeleton: Boolean = false
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var highlightedSubstitutionEntryId by remember { mutableStateOf<String?>(null) }
@@ -477,126 +480,144 @@ fun MobileHomeScreen(
                                     )
                                 }
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(bottom = 32.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    val newsList by de.kjltowinkler.msapp.data.news.NewsRepository.newsFlow.collectAsState()
+                                val newsList by de.kjltowinkler.msapp.data.news.NewsRepository.newsFlow.collectAsState()
+                                val isNewsLoading by de.kjltowinkler.msapp.data.news.NewsRepository.isLoading.collectAsState()
+                                val showStartseiteSkeleton = forceSkeleton || (isNewsLoading && newsList.isEmpty())
+                                val schoolWayEnabled = de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.schoolWayEnabled
 
-                                    // 1. "Das ist neu" Header mit "Alle anzeigen" Button
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 20.dp, end = 20.dp, top = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Das ist neu",
-                                            fontFamily = getQuicksandFontFamily(),
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                AnimatedContent(
+                                    targetState = showStartseiteSkeleton,
+                                    transitionSpec = {
+                                        fadeIn(animationSpec = tween(250)) togetherWith fadeOut(animationSpec = tween(200))
+                                    },
+                                    label = "startseite_skeleton_transition"
+                                ) { isSkeleton ->
+                                    if (isSkeleton) {
+                                        StartseiteSkeletonScreen(
+                                            showSchoolWayCard = schoolWayEnabled,
+                                            useMaterialYou = useMaterialYou
                                         )
-                                        TextButton(
-                                            onClick = { showNeuigkeitenScreen = true },
-                                            modifier = Modifier.handCursor()
-                                        ) {
-                                            Text(
-                                                text = "Alle anzeigen",
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Icon(
-                                                painter = painterResource(Res.drawable.ic_chevron_right),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(6.dp))
-
-                                    // 2. Das Carousel unter dem "Das ist neu" Header
-                                    StartseiteCarousel(
-                                        newsItems = newsList,
-                                        onItemClick = { item -> selectedArticleItem = item }
-                                    )
-
-                                    Spacer(modifier = Modifier.height(16.dp))
-
-                                    // 3. Schulweg-Karte (Mapbox + Live-Bus & Weckzeit), wenn aktiviert
-                                    if (de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.schoolWayEnabled) {
-                                        SchoolWayMapCard(
-                                            useMaterialYou = useMaterialYou,
-                                            onOpenSchoolWaySettings = {
-                                                de.kjltowinkler.msapp.util.NavigationEvents.emitRoute("settings_school_way")
-                                            },
-                                            onOpenFullscreenMap = {
-                                                showFullscreenSchoolWayMap = true
-                                            }
-                                        )
-
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                    }
-
-                                    val updateStatus by de.kjltowinkler.msapp.data.update.AppUpdateManager.checkStatus
-                                    if (updateStatus is de.kjltowinkler.msapp.data.update.UpdateCheckStatus.UpdateAvailable) {
-                                        val info = (updateStatus as de.kjltowinkler.msapp.data.update.UpdateCheckStatus.UpdateAvailable).updateInfo
-                                        Card(
+                                    } else {
+                                        Column(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                                            shape = RoundedCornerShape(16.dp),
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer
-                                            )
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(bottom = 32.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            Column(modifier = Modifier.padding(16.dp)) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            // 1. "Das ist neu" Header mit "Alle anzeigen" Button
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 20.dp, end = 20.dp, top = 6.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Das ist neu",
+                                                    fontFamily = getQuicksandFontFamily(),
+                                                    fontSize = 18.sp,
+                                                    fontWeight = FontWeight.Normal,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                TextButton(
+                                                    onClick = { showNeuigkeitenScreen = true },
+                                                    modifier = Modifier.handCursor()
                                                 ) {
+                                                    Text(
+                                                        text = "Alle anzeigen",
+                                                        fontSize = 13.sp,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
                                                     Icon(
-                                                        painter = painterResource(Res.drawable.ic_refresh),
+                                                        painter = painterResource(Res.drawable.ic_chevron_right),
                                                         contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        modifier = Modifier.size(24.dp)
-                                                    )
-                                                    Text(
-                                                        text = "Neues Update verfügbar: v${info.versionName}",
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        fontSize = 16.sp
+                                                        modifier = Modifier.size(16.dp),
+                                                        tint = MaterialTheme.colorScheme.primary
                                                     )
                                                 }
-                                                if (info.releaseNotes.isNotBlank()) {
-                                                    Spacer(modifier = Modifier.height(6.dp))
-                                                    Text(
-                                                        text = info.releaseNotes,
-                                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                                        fontSize = 14.sp
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.height(12.dp))
-                                                Button(
-                                                    onClick = {
-                                                        de.kjltowinkler.msapp.util.NavigationEvents.emitRoute(
-                                                            "settings",
-                                                            de.kjltowinkler.msapp.util.NavigationEvents.SETTINGS_AUTO_UPDATE
-                                                        )
+                                            }
+
+                                            Spacer(modifier = Modifier.height(6.dp))
+
+                                            // 2. Das Carousel unter dem "Das ist neu" Header
+                                            StartseiteCarousel(
+                                                newsItems = newsList,
+                                                onItemClick = { item -> selectedArticleItem = item }
+                                            )
+
+                                            Spacer(modifier = Modifier.height(16.dp))
+
+                                            // 3. Schulweg-Karte (Mapbox + Live-Bus & Weckzeit), wenn aktiviert
+                                            if (schoolWayEnabled) {
+                                                SchoolWayMapCard(
+                                                    useMaterialYou = useMaterialYou,
+                                                    onOpenSchoolWaySettings = {
+                                                        de.kjltowinkler.msapp.util.NavigationEvents.emitRoute("settings_school_way")
                                                     },
-                                                    colors = ButtonDefaults.buttonColors(
-                                                        containerColor = MaterialTheme.colorScheme.primary,
-                                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                                    onOpenFullscreenMap = {
+                                                        showFullscreenSchoolWayMap = true
+                                                    }
+                                                )
+
+                                                Spacer(modifier = Modifier.height(16.dp))
+                                            }
+
+                                            val updateStatus by de.kjltowinkler.msapp.data.update.AppUpdateManager.checkStatus
+                                            if (updateStatus is de.kjltowinkler.msapp.data.update.UpdateCheckStatus.UpdateAvailable) {
+                                                val info = (updateStatus as de.kjltowinkler.msapp.data.update.UpdateCheckStatus.UpdateAvailable).updateInfo
+                                                Card(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    colors = CardDefaults.cardColors(
+                                                        containerColor = MaterialTheme.colorScheme.primaryContainer
                                                     )
                                                 ) {
-                                                    Text("Jetzt aktualisieren")
+                                                    Column(modifier = Modifier.padding(16.dp)) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                        ) {
+                                                            Icon(
+                                                                painter = painterResource(Res.drawable.ic_refresh),
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                modifier = Modifier.size(24.dp)
+                                                            )
+                                                            Text(
+                                                                text = "Neues Update verfügbar: v${info.versionName}",
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                fontSize = 16.sp
+                                                            )
+                                                        }
+                                                        if (info.releaseNotes.isNotBlank()) {
+                                                            Spacer(modifier = Modifier.height(6.dp))
+                                                            Text(
+                                                                text = info.releaseNotes,
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                                                fontSize = 14.sp
+                                                            )
+                                                        }
+                                                        Spacer(modifier = Modifier.height(12.dp))
+                                                        Button(
+                                                            onClick = {
+                                                                de.kjltowinkler.msapp.util.NavigationEvents.emitRoute(
+                                                                    "settings",
+                                                                    de.kjltowinkler.msapp.util.NavigationEvents.SETTINGS_AUTO_UPDATE
+                                                                )
+                                                            },
+                                                            colors = ButtonDefaults.buttonColors(
+                                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                                contentColor = MaterialTheme.colorScheme.onPrimary
+                                                            )
+                                                        ) {
+                                                            Text("Jetzt aktualisieren")
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

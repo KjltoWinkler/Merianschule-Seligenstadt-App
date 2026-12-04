@@ -22,12 +22,23 @@ import de.kjltowinkler.msapp.data.backend.BackendApiClient
 import de.kjltowinkler.msapp.data.task.TaskItem
 import de.kjltowinkler.msapp.data.task.TasksRepository
 import de.kjltowinkler.msapp.util.AppContextProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Wear OS Tile für Aufgaben (Google Keep / Tasks Material 3 Style).
  * Nutzt den gesamten Raum durch expandierende Aufgaben-Karten (bis zu 2 Aufgaben direkt sichtbar).
  */
 class TasksTileService : TileService() {
+
+    private val tileScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    companion object {
+        private var lastBackgroundSyncMillis = 0L
+        private const val TILE_SYNC_COOLDOWN_MS = 60_000L
+    }
 
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest
@@ -40,6 +51,25 @@ class TasksTileService : TileService() {
                 .sortedByDescending { it.isStarred }
         } else {
             emptyList()
+        }
+
+        val now = System.currentTimeMillis()
+        if (BackendApiClient.isLoggedIn && !TasksRepository.isSyncing && (now - lastBackgroundSyncMillis) >= TILE_SYNC_COOLDOWN_MS) {
+            lastBackgroundSyncMillis = now
+            val beforeSignature = openTasks.map { "${it.id}:${it.title}:${it.isStarred}:${it.dueDate}:${it.dueTime}" }
+            val appCtx = applicationContext
+            tileScope.launch {
+                val synced = TasksRepository.reloadAndSync()
+                if (synced) {
+                    val afterSignature = TasksRepository.tasks
+                        .filter { !it.isSchoolTask && !it.isCompleted }
+                        .sortedByDescending { it.isStarred }
+                        .map { "${it.id}:${it.title}:${it.isStarred}:${it.dueDate}:${it.dueTime}" }
+                    if (afterSignature != beforeSignature) {
+                        getUpdater(appCtx).requestUpdate(TasksTileService::class.java)
+                    }
+                }
+            }
         }
 
         val tile = buildTasksTile(
