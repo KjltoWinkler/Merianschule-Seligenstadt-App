@@ -392,10 +392,24 @@ object TaskRepository {
 
             // 0. Löschungen des Clients in der Datenbank anwenden (Nur offizielle school_task_ Schulaufgaben können vom Client nicht gelöscht werden)
             if (request.deletedTaskIds.isNotEmpty()) {
-                conn.prepareStatement("DELETE FROM tasks WHERE user_id = ? AND id = ? AND (is_school_task = 0 OR id NOT LIKE 'school_task_%');").use { stmt ->
+                conn.prepareStatement(
+                    """
+                    DELETE FROM tasks
+                    WHERE id = ?
+                      AND (is_school_task = 0 OR id NOT LIKE 'school_task_%')
+                      AND (
+                          user_id = ?
+                          OR list_id IN (
+                              SELECT list_id FROM shared_task_list_members
+                              WHERE user_id = ? AND status = 'ACCEPTED'
+                          )
+                      );
+                    """.trimIndent()
+                ).use { stmt ->
                     for (id in request.deletedTaskIds) {
-                        stmt.setString(1, userId)
-                        stmt.setString(2, id)
+                        stmt.setString(1, id)
+                        stmt.setString(2, userId)
+                        stmt.setString(3, userId)
                         stmt.addBatch()
                     }
                     stmt.executeBatch()

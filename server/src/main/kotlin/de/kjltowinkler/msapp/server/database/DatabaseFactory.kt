@@ -280,6 +280,51 @@ object DatabaseFactory {
                         updated_at INTEGER NOT NULL
                     );
                 """.trimIndent())
+
+                stmt.execute("""
+                    CREATE TABLE IF NOT EXISTS exams (
+                        id TEXT NOT NULL,
+                        user_id TEXT NOT NULL,
+                        subject TEXT NOT NULL DEFAULT '',
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        date TEXT NOT NULL DEFAULT '',
+                        time TEXT NOT NULL DEFAULT '',
+                        room TEXT NOT NULL DEFAULT '',
+                        grade TEXT NOT NULL DEFAULT '',
+                        is_class_exam INTEGER NOT NULL DEFAULT 0,
+                        target_class TEXT NOT NULL DEFAULT '',
+                        creator_name TEXT NOT NULL DEFAULT '',
+                        reminder_days_before INTEGER NOT NULL DEFAULT 3,
+                        is_starred INTEGER NOT NULL DEFAULT 0,
+                        is_archived INTEGER NOT NULL DEFAULT 0,
+                        updated_at INTEGER NOT NULL,
+                        PRIMARY KEY (id, user_id),
+                        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                    );
+                """.trimIndent())
+
+                try {
+                    stmt.execute("ALTER TABLE exams ADD COLUMN is_starred INTEGER NOT NULL DEFAULT 0;")
+                } catch (_: Exception) {}
+                try {
+                    stmt.execute("ALTER TABLE exams ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0;")
+                } catch (_: Exception) {}
+
+                stmt.execute("""
+                    CREATE TABLE IF NOT EXISTS school_exams (
+                        id TEXT PRIMARY KEY,
+                        subject TEXT NOT NULL DEFAULT '',
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        date TEXT NOT NULL DEFAULT '',
+                        time TEXT NOT NULL DEFAULT '',
+                        room TEXT NOT NULL DEFAULT '',
+                        target_class TEXT NOT NULL DEFAULT '09AR',
+                        creator_name TEXT NOT NULL DEFAULT 'Lehrkraft',
+                        updated_at INTEGER NOT NULL
+                    );
+                """.trimIndent())
             }
         }
 

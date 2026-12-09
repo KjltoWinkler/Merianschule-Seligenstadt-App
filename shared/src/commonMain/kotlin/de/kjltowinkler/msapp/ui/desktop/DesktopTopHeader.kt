@@ -57,7 +57,7 @@ fun DesktopTopHeader(
     isRefreshing: Boolean = false,
     onPrimaryActionClicked: () -> Unit = {}
 ) {
-    val tabTitles = listOf("Startseite", "Stundenplan", "Vertretungsplan", "Aufgaben")
+    val tabTitles = listOf("Startseite", "Stundenplan", "Vertretungsplan", "Aufgaben", "Klausuren")
     val currentTitle = tabTitles.getOrElse(selectedTab) { "Notes+" }
 
     val coroutineScope = rememberCoroutineScope()
@@ -229,8 +229,8 @@ fun DesktopTopHeader(
             )
         }
 
-        // --- 4. KONTEXTUELLE AKTION (Z.B. "+ NEUE AUFGABE") ---
-        if (selectedTab == 3) {
+        // --- 4. KONTEXTUELLE AKTION (Z.B. "+ NEUE AUFGABE" ODER "+ NEUE KLAUSUR") ---
+        if (selectedTab == 3 || selectedTab == 4) {
             Spacer(modifier = Modifier.width(16.dp))
             Button(
                 onClick = onPrimaryActionClicked,
@@ -252,7 +252,7 @@ fun DesktopTopHeader(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Neue Aufgabe",
+                    text = if (selectedTab == 4) "Neue Klausur" else "Neue Aufgabe",
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold

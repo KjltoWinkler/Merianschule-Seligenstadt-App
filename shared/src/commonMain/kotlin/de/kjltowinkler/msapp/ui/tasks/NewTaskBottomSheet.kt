@@ -90,6 +90,8 @@ fun NewTaskBottomSheet(
     val titleFocusRequester = remember { FocusRequester() }
     val detailsFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    var isDismissing by remember { mutableStateOf(false) }
+    var lastFocusedIsDetails by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         titleFocusRequester.requestFocus()
@@ -98,7 +100,24 @@ fun NewTaskBottomSheet(
 
     LaunchedEffect(showDescription) {
         if (showDescription) {
+            lastFocusedIsDetails = true
             detailsFocusRequester.requestFocus()
+            keyboardController?.show()
+        } else {
+            lastFocusedIsDetails = false
+            if (!isDismissing) {
+                titleFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        }
+    }
+
+    LaunchedEffect(showDatePicker, showTimePicker, showSubjectPicker, isDismissing) {
+        if (!isDismissing && !showDatePicker && !showTimePicker && !showSubjectPicker) {
+            kotlinx.coroutines.delay(60)
+            val target = if (lastFocusedIsDetails && showDescription) detailsFocusRequester else titleFocusRequester
+            target.requestFocus()
+            keyboardController?.show()
         }
     }
 
@@ -119,6 +138,7 @@ fun NewTaskBottomSheet(
     }
 
     fun animateDismiss(onFinished: () -> Unit = onDismissRequest) {
+        isDismissing = true
         coroutineScope.launch {
             keyboardController?.hide()
             enterTransition.animateTo(
@@ -174,7 +194,11 @@ fun NewTaskBottomSheet(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { /* Verhindert Klicks durchs Menü auf den Scrim */ },
+                ) {
+                    val target = if (lastFocusedIsDetails && showDescription) detailsFocusRequester else titleFocusRequester
+                    target.requestFocus()
+                    keyboardController?.show()
+                },
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             color = colorScheme.surfaceContainerHigh,
             contentColor = colorScheme.onSurface,
@@ -220,8 +244,12 @@ fun NewTaskBottomSheet(
                     keyboardActions = KeyboardActions(
                         onNext = {
                             if (showDescription) {
+                                lastFocusedIsDetails = true
                                 detailsFocusRequester.requestFocus()
                             }
+                        },
+                        onDone = {
+                            keyboardController?.show()
                         }
                     )
                 )
@@ -258,7 +286,12 @@ fun NewTaskBottomSheet(
                                     innerTextField()
                                 }
                             },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    keyboardController?.show()
+                                }
+                            )
                         )
                     }
                 }
@@ -494,7 +527,7 @@ fun NewTaskBottomSheet(
  * Schlank in der Höhe, dezent grau gehalten für Text, Icon und Umrandung.
  */
 @Composable
-private fun NewTaskChip(
+fun NewTaskChip(
     text: String,
     onClick: () -> Unit,
     onRemove: () -> Unit,

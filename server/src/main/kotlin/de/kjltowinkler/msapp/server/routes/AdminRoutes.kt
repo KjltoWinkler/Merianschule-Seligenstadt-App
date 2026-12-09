@@ -714,6 +714,56 @@ fun Route.adminRoutes() {
             }
         }
 
+        // Klausurtermine (School Exams) Management
+        route("/school-exams") {
+            get {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@get
+                }
+                val exams = de.kjltowinkler.msapp.server.repository.ExamServerRepository.getAllSchoolExams()
+                call.respond(HttpStatusCode.OK, exams)
+            }
+
+            post {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@post
+                }
+                val exam = runCatching { call.receive<de.kjltowinkler.msapp.data.exam.SchoolExamItem>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Klausurdaten."))
+                    return@post
+                }
+                if (exam.title.isBlank() && exam.subject.isBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Fach oder Titel darf nicht leer sein."))
+                    return@post
+                }
+                val effective = if (exam.title.isBlank()) exam.copy(title = "Klausur ${exam.subject.trim()}") else exam
+                val saved = de.kjltowinkler.msapp.server.repository.ExamServerRepository.upsertSchoolExam(effective)
+                TaskWebSocketManager.broadcastTaskUpdate(reason = "exams_synced")
+                call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Klausurtermin '${saved.title}' erfolgreich gespeichert."))
+            }
+
+            delete("/{id}") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@delete
+                }
+                val examId = call.parameters["id"]
+                if (examId.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Klausur-ID fehlt."))
+                    return@delete
+                }
+                val deleted = de.kjltowinkler.msapp.server.repository.ExamServerRepository.deleteSchoolExam(examId)
+                if (deleted) {
+                    TaskWebSocketManager.broadcastTaskUpdate(reason = "exams_synced")
+                    call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Klausurtermin erfolgreich gelöscht."))
+                } else {
+                    call.respond(HttpStatusCode.NotFound, SimpleApiResponse(false, "Klausurtermin nicht gefunden."))
+                }
+            }
+        }
+
         // Schüleraufgaben unterliegen dem Datenschutz (DSGVO) und sind für Administratoren nicht einsehbar.
         route("/user-tasks") {
             get {

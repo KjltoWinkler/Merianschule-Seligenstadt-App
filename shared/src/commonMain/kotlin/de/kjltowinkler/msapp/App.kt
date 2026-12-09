@@ -248,7 +248,17 @@ fun App() {
                 .background(MaterialTheme.colorScheme.background)
         ) {
             val isDesktop = getPlatform().name.startsWith("Desktop") || maxWidth >= 840.dp
-            val initialRoute = AppRoutes.START
+            val initialRoute = if (BackendApiClient.isLoggedIn) {
+                if (BackendApiClient.currentUser?.hasCustomPassword == false) {
+                    AppRoutes.NEW_PASSWORD
+                } else {
+                    AppRoutes.HOME
+                }
+            } else if (isDesktop) {
+                AppRoutes.USERNAME
+            } else {
+                AppRoutes.WELCOME
+            }
 
             // Automatische Sitzungsüberprüfung beim Start & Update-Check
             LaunchedEffect(Unit) {
@@ -308,6 +318,12 @@ fun App() {
                                     navController.navigate(AppRoutes.SETTINGS)
                                 }
                             } catch (_: Throwable) {}
+                        } else if (target.route == AppRoutes.SETTINGS_SCHOOL_WAY) {
+                            try {
+                                if (navController.currentDestination?.route != AppRoutes.SETTINGS_SCHOOL_WAY) {
+                                    navController.navigate(AppRoutes.SETTINGS_SCHOOL_WAY)
+                                }
+                            } catch (_: Throwable) {}
                         } else if (target.route == AppRoutes.PAIR_SMARTWATCH_PROCEED && BackendApiClient.isLoggedIn) {
                             try {
                                 if (navController.currentDestination?.route != AppRoutes.PAIR_SMARTWATCH_PROCEED) {
@@ -341,6 +357,8 @@ fun App() {
                     de.kjltowinkler.msapp.data.settings.SettingsRepository.startRealtimeSync()
                     de.kjltowinkler.msapp.data.task.TasksRepository.syncWithServer()
                     de.kjltowinkler.msapp.data.task.TasksRepository.startRealtimeSync()
+                    de.kjltowinkler.msapp.data.exam.ExamsRepository.syncWithServer()
+                    de.kjltowinkler.msapp.data.exam.ExamsRepository.startRealtimeSync()
                     de.kjltowinkler.msapp.data.task.TaskNotificationManager.checkAndNotify()
                     BackendApiClient.fetchUserCourses().onSuccess { courses ->
                         de.kjltowinkler.msapp.data.courses.CourseRepository.setCourses(courses)
@@ -360,6 +378,7 @@ fun App() {
                         if (msg.contains("401") || msg.contains("Nicht autorisiert", ignoreCase = true)) {
                             BackendApiClient.logout()
                             de.kjltowinkler.msapp.data.task.TasksRepository.clearAndReset()
+                            de.kjltowinkler.msapp.data.exam.ExamsRepository.clearAndReset()
                             de.kjltowinkler.msapp.data.schulportal.SchulportalClient.clearCredentials()
                             de.kjltowinkler.msapp.data.courses.CourseRepository.setCourses(emptyList())
                             val defaultRoute = if (isDesktop) AppRoutes.USERNAME else AppRoutes.WELCOME
@@ -392,6 +411,7 @@ fun App() {
                     if (BackendApiClient.isLoggedIn) {
                         de.kjltowinkler.msapp.data.settings.SettingsRepository.syncWithServer()
                         de.kjltowinkler.msapp.data.task.TasksRepository.syncWithServer()
+                        de.kjltowinkler.msapp.data.exam.ExamsRepository.syncWithServer()
                         BackendApiClient.fetchUserCourses().onSuccess { courses ->
                             de.kjltowinkler.msapp.data.courses.CourseRepository.setCourses(courses)
                         }
@@ -723,6 +743,8 @@ fun App() {
                                 }
                                 de.kjltowinkler.msapp.data.task.TasksRepository.syncWithServer()
                                 de.kjltowinkler.msapp.data.task.TasksRepository.startRealtimeSync()
+                                de.kjltowinkler.msapp.data.exam.ExamsRepository.syncWithServer()
+                                de.kjltowinkler.msapp.data.exam.ExamsRepository.startRealtimeSync()
 
                                 de.kjltowinkler.msapp.data.schulportal.SchulportalClient.saveCredentials("4322", auth.user.username, newPassword)
 
@@ -838,6 +860,8 @@ fun App() {
                                         }
                                         de.kjltowinkler.msapp.data.task.TasksRepository.syncWithServer()
                                         de.kjltowinkler.msapp.data.task.TasksRepository.startRealtimeSync()
+                                        de.kjltowinkler.msapp.data.exam.ExamsRepository.syncWithServer()
+                                        de.kjltowinkler.msapp.data.exam.ExamsRepository.startRealtimeSync()
 
                                         if (lastEnteredPassword.isNotBlank()) {
                                             de.kjltowinkler.msapp.data.schulportal.SchulportalClient.saveCredentials("4322", auth.user.username, lastEnteredPassword)
@@ -964,6 +988,8 @@ fun App() {
                                     }
                                     de.kjltowinkler.msapp.data.task.TasksRepository.syncWithServer()
                                     de.kjltowinkler.msapp.data.task.TasksRepository.startRealtimeSync()
+                                    de.kjltowinkler.msapp.data.exam.ExamsRepository.syncWithServer()
+                                    de.kjltowinkler.msapp.data.exam.ExamsRepository.startRealtimeSync()
 
                                     de.kjltowinkler.msapp.data.schulportal.SchulportalClient.saveCredentials("4322", auth.user.username, password)
 
@@ -1021,6 +1047,7 @@ fun App() {
                 isLoginTwoFactorVerification = false
                 lastEnteredPassword = ""
                 de.kjltowinkler.msapp.data.task.TasksRepository.clearAndReset()
+                de.kjltowinkler.msapp.data.exam.ExamsRepository.clearAndReset()
                 de.kjltowinkler.msapp.data.schulportal.SchulportalClient.clearCredentials()
                 de.kjltowinkler.msapp.data.courses.CourseRepository.setCourses(emptyList())
                 val defaultRoute = if (isDesktop) AppRoutes.USERNAME else AppRoutes.WELCOME

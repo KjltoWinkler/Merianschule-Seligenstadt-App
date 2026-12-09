@@ -57,6 +57,8 @@ fun SettingsScreen(
     val relaxedDismissalEnabled = currentSettings.relaxedDismissalEnabled
     val vplanUpdatesEnabled = currentSettings.vplanUpdatesEnabled
     val taskReminderEnabled = currentSettings.taskReminderEnabled
+    val examReminderEnabled = currentSettings.examReminderEnabled
+    val examReminderDaysBefore = currentSettings.examReminderDaysBefore
     val darkThemeEnabled = currentSettings.isDarkTheme
     val materialYouEnabled = currentSettings.isDynamicColor
     val isPredictiveBackOn = currentSettings.isPredictiveBackEnabled
@@ -64,6 +66,7 @@ fun SettingsScreen(
 
     var showPickTimeDialog by rememberSaveable { mutableStateOf(false) }
     var showCustomPickTimeDialog by rememberSaveable { mutableStateOf(false) }
+    var showPickExamReminderDialog by rememberSaveable { mutableStateOf(false) }
     var isTwoFactorOn by remember(isTwoFactorEnabled) { mutableStateOf(isTwoFactorEnabled) }
     var showDisable2FaDialog by remember { mutableStateOf(false) }
     var showDisableSchoolWayDialog by remember { mutableStateOf(false) }
@@ -365,6 +368,36 @@ fun SettingsScreen(
                                     if (it) TaskNotificationManager.checkAndNotify()
                                 },
                                 switchContentDescription = "Aufgaben-Erinnerung",
+                                textSecondary = textSecondary,
+                                dividerVertical = dividerVertical
+                            )
+                        }
+                    )
+
+                    HorizontalDivider(thickness = 1.dp, color = dividerHorizontal)
+
+                    // Item 3: Klausur-Erinnerung mit Tage-Auswahl-Chevron
+                    SettingsItemRow(
+                        title = "Klausur-Erinnerung",
+                        subtitle = if (examReminderEnabled) {
+                            "$examReminderDaysBefore ${if (examReminderDaysBefore == 1) "Tag" else "Tage"} vor der Klausur"
+                        } else {
+                            "Deaktiviert"
+                        },
+                        titleColor = if (examReminderEnabled) textPrimary else textPrimary.copy(alpha = 0.5f),
+                        subtitleColor = if (examReminderEnabled) textSecondary else textSecondary.copy(alpha = 0.5f),
+                        onClick = if (examReminderEnabled) { { showPickExamReminderDialog = true } } else null,
+                        trailing = {
+                            SubmenuSwitchTrailing(
+                                enabled = examReminderEnabled,
+                                checked = examReminderEnabled,
+                                onSubmenuClick = { showPickExamReminderDialog = true },
+                                submenuContentDescription = "Erinnerungszeitraum ändern",
+                                onCheckedChange = {
+                                    de.kjltowinkler.msapp.data.settings.SettingsRepository.updateExamReminderEnabled(it)
+                                    if (it) de.kjltowinkler.msapp.data.exam.ExamsRepository.checkReminders()
+                                },
+                                switchContentDescription = "Klausur-Erinnerung",
                                 textSecondary = textSecondary,
                                 dividerVertical = dividerVertical
                             )
@@ -691,10 +724,11 @@ fun SettingsScreen(
 
     // Predictive Back Handler für offene Zeit-Dialoge
     PredictiveBackContainer(
-        enabled = showPickTimeDialog || showCustomPickTimeDialog,
+        enabled = showPickTimeDialog || showCustomPickTimeDialog || showPickExamReminderDialog,
         onBack = {
             showPickTimeDialog = false
             showCustomPickTimeDialog = false
+            showPickExamReminderDialog = false
         }
     ) {}
 
@@ -727,6 +761,20 @@ fun SettingsScreen(
                 showCustomPickTimeDialog = false
             },
             onDismissRequest = { showCustomPickTimeDialog = false },
+            useMaterialYou = materialYouEnabled
+        )
+    }
+
+    // Dialog 2b: Klausur-Erinnerung (Tage vor der Klausur)
+    if (showPickExamReminderDialog) {
+        PickExamReminderDaysDialog(
+            selectedDays = examReminderDaysBefore,
+            onDaysSelected = { days ->
+                de.kjltowinkler.msapp.data.settings.SettingsRepository.updateExamReminderDaysBefore(days)
+                de.kjltowinkler.msapp.data.exam.ExamsRepository.checkReminders()
+                showPickExamReminderDialog = false
+            },
+            onDismissRequest = { showPickExamReminderDialog = false },
             useMaterialYou = materialYouEnabled
         )
     }

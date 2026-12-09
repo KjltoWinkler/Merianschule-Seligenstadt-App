@@ -97,6 +97,7 @@ object BackendApiClient {
     private var realTimeJob: Job? = null
 
     private var onTaskUpdateListener: (suspend () -> Unit)? = null
+    private var onExamUpdateListener: (suspend () -> Unit)? = null
     var onInvitationReceivedListener: (suspend () -> Unit)? = null
     private var onSubstitutionUpdateListener: (suspend () -> Unit)? = null
     private var onSettingsUpdateListener: (suspend () -> Unit)? = null
@@ -132,6 +133,15 @@ object BackendApiClient {
         startRealtimeConnection()
     }
 
+    fun startRealtimeExamUpdates(onUpdate: suspend () -> Unit) {
+        onExamUpdateListener = onUpdate
+        startRealtimeConnection()
+    }
+
+    fun stopRealtimeExamUpdates() {
+        onExamUpdateListener = null
+    }
+
     fun startRealtimeConnection() {
         if (realTimeJob?.isActive == true) return
         realTimeJob = clientScope.launch {
@@ -150,9 +160,13 @@ object BackendApiClient {
                                 if (text.contains("tasks_updated", ignoreCase = true)) {
                                     val isOwnEcho = text.contains("\"origin\":\"$clientInstanceId\"")
                                     if (!isOwnEcho) {
-                                        onTaskUpdateListener?.invoke()
-                                        if (text.contains("list_invitation", ignoreCase = true)) {
-                                            onInvitationReceivedListener?.invoke()
+                                        if (text.contains("exam", ignoreCase = true)) {
+                                            onExamUpdateListener?.invoke()
+                                        } else {
+                                            onTaskUpdateListener?.invoke()
+                                            if (text.contains("list_invitation", ignoreCase = true)) {
+                                                onInvitationReceivedListener?.invoke()
+                                            }
                                         }
                                     }
                                 }
@@ -924,5 +938,72 @@ object BackendApiClient {
         } else {
             error("RMV-Route konnte nicht geladen werden (HTTP ${response.status.value}): $body")
         }
+    }
+
+    // ==========================================
+    // KLAUSURTERMINE-SYNCHRONISATION
+    // ==========================================
+
+    suspend fun fetchExams(): Result<List<de.kjltowinkler.msapp.data.exam.ExamItem>> = runCatching {
+        val token = authToken ?: error("Nicht angemeldet")
+        val response = client.get("$serverUrl/api/exams") {
+            header("Authorization", "Bearer $token")
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<List<de.kjltowinkler.msapp.data.exam.ExamItem>>(body)
+        } else {
+            error("Klausurtermine konnten nicht geladen werden: $body")
+        }
+    }
+
+    suspend fun syncExams(
+        exams: List<de.kjltowinkler.msapp.data.exam.ExamItem>,
+        deletedExamIds: List<String> = emptyList()
+    ): Result<de.kjltowinkler.msapp.data.exam.SyncExamsResponse> = runCatching {
+        val token = authToken ?: error("Für die Synchronisation ist eine Anmeldung erforderlich.")
+        val request = de.kjltowinkler.msapp.data.exam.SyncExamsRequest(
+            exams = exams,
+            deletedExamIds = deletedExamIds
+        )
+        val response = client.post("$serverUrl/api/exams/sync") {
+            header("Authorization", "Bearer $token")
+            header("X-Client-Instance-Id", clientInstanceId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(request))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<de.kjltowinkler.msapp.data.exam.SyncExamsResponse>(body)
+        } else {
+            error("Klausuren-Sync fehlgeschlagen: $body")
+        }
+    }
+
+    suspend fun upsertClassExam(
+        exam: de.kjltowinkler.msapp.data.exam.SchoolExamItem
+    ): Result<de.kjltowinkler.msapp.data.exam.SchoolExamItem> = runCatching {
+        val token = authToken ?: error("Nicht angemeldet")
+        val response = client.post("$serverUrl/api/exams/class") {
+            header("Authorization", "Bearer $token")
+            header("X-Client-Instance-Id", clientInstanceId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(exam))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.Created || response.status == HttpStatusCode.OK) {
+            json.decodeFromString<de.kjltowinkler.msapp.data.exam.SchoolExamItem>(body)
+        } else {
+            error("Klassenarbeit konnte nicht gespeichert werden: $body")
+        }
+    }
+
+    suspend fun deleteClassExam(examId: String): Result<Boolean> = runCatching {
+        val token = authToken ?: error("Nicht angemeldet")
+        val response = client.delete("$serverUrl/api/exams/class/$examId") {
+            header("Authorization", "Bearer $token")
+            header("X-Client-Instance-Id", clientInstanceId)
+        }
+        response.status == HttpStatusCode.OK
     }
 }

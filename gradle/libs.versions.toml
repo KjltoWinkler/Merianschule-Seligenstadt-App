@@ -23,6 +23,7 @@ sqlite = "3.47.1.0"
 hikaricp = "6.0.0"
 wear-compose = "1.7.1"
 wear-tooling-preview = "1.0.0"
+wear-input = "1.2.0"
 wear-tiles = "1.6.2"
 wear-protolayout = "1.4.2"
 androidx-work = "2.10.0"
@@ -73,6 +74,7 @@ wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation",
 wear-compose-navigation = { module = "androidx.wear.compose:compose-navigation", version.ref = "wear-compose" }
 wear-compose-ui-tooling = { module = "androidx.wear.compose:compose-ui-tooling", version.ref = "wear-compose" }
 wear-tooling-preview = { module = "androidx.wear:wear-tooling-preview", version.ref = "wear-tooling-preview" }
+wear-input = { module = "androidx.wear:wear-input", version.ref = "wear-input" }
 wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "wear-tiles" }
 wear-tiles-tooling = { module = "androidx.wear.tiles:tiles-tooling", version.ref = "wear-tiles" }
 wear-tiles-tooling-preview = { module = "androidx.wear.tiles:tiles-tooling-preview", version.ref = "wear-tiles" }

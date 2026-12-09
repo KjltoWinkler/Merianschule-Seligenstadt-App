@@ -10,6 +10,7 @@ import de.kjltowinkler.msapp.data.task.TasksRepository
 import de.kjltowinkler.msapp.data.wear.PlatformWearPairing
 import de.kjltowinkler.msapp.data.wear.WearPairingPaths
 import de.kjltowinkler.msapp.util.AppContextProvider
+import de.kjltowinkler.msapp.wear.sync.WearSyncCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,10 +27,9 @@ class WearPairingListenerService : WearableListenerService() {
             val payload = PlatformWearPairing.parseSessionPayload(messageEvent.data.decodeToString())
             if (payload != null) {
                 BackendApiClient.saveSession(payload.token, payload.user)
-                TasksRepository.startRealtimeSync()
+                WearSyncCoordinator.startRealtimeSync(applicationContext)
                 serviceScope.launch {
-                    TasksRepository.reloadAndSync()
-                    de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates(applicationContext)
+                    WearSyncCoordinator.syncAll(applicationContext, forceRefresh = true)
                     PlatformWearPairing.sendPairAckToPhone(messageEvent.sourceNodeId)
                 }
             }
@@ -51,10 +51,9 @@ class WearPairingListenerService : WearableListenerService() {
                 val payload = PlatformWearPairing.parseSessionPayload(payloadJson) ?: continue
 
                 BackendApiClient.saveSession(payload.token, payload.user)
-                TasksRepository.startRealtimeSync()
+                WearSyncCoordinator.startRealtimeSync(applicationContext)
                 serviceScope.launch {
-                    TasksRepository.reloadAndSync()
-                    de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates(applicationContext)
+                    WearSyncCoordinator.syncAll(applicationContext, forceRefresh = true)
                     PlatformWearPairing.sendPairAckToPhone()
                 }
                 PlatformWearPairing.handleIncomingMessage(

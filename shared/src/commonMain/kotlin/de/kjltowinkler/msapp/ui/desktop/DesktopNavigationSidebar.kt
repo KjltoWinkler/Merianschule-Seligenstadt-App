@@ -58,7 +58,8 @@ fun DesktopNavigationSidebar(
     onProfileClicked: () -> Unit = {},
     modifier: Modifier = Modifier,
     substitutionBadgeCount: Int = 0,
-    tasksBadgeCount: Int = 0
+    tasksBadgeCount: Int = 0,
+    examsBadgeCount: Int = 0
 ) {
     val navItems = listOf(
         DesktopNavItem(
@@ -82,6 +83,12 @@ fun DesktopNavigationSidebar(
             filledIcon = Res.drawable.ic_nav_checklist_rtl,
             outlinedIcon = Res.drawable.ic_nav_checklist_rtl,
             badgeCount = tasksBadgeCount
+        ),
+        DesktopNavItem(
+            title = "Klausuren",
+            filledIcon = Res.drawable.ic_assignment_filled,
+            outlinedIcon = Res.drawable.ic_assignment,
+            badgeCount = examsBadgeCount
         )
     )
 

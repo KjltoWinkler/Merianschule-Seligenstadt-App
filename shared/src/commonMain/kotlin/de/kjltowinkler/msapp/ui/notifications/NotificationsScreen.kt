@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -285,7 +286,6 @@ fun NotificationsScreen(
 /**
  * Einzelnes Benachrichtigungselement mit Swipe-To-Archive Animation nach Figma `benachrichtigungen#few.png`.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableNotificationItem(
     item: AppNotification,
@@ -296,128 +296,53 @@ private fun SwipeableNotificationItem(
     onDismiss: () -> Unit,
     onClick: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
-    val coroutineScope = rememberCoroutineScope()
-    var isItemLeaving by remember(item.id) { mutableStateOf(false) }
-    var actionTriggered by remember(item.id) { mutableStateOf(false) }
-    var hasHapticClicked by remember(item.id) { mutableStateOf(false) }
-
-    val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
-        confirmValueChange = { dismissValue ->
-            if (dismissValue == SwipeToDismissBoxValue.EndToStart && !actionTriggered) {
-                actionTriggered = true
-                coroutineScope.launch {
-                    delay(150)
-                    isItemLeaving = true
-                    delay(220)
-                    onDismiss()
-                }
-                true
-            } else {
-                false
-            }
-        }
-    )
-
-    val isThresholdReached = dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
-
-    LaunchedEffect(isThresholdReached) {
-        if (isThresholdReached && !hasHapticClicked) {
-            hasHapticClicked = true
-            try {
-                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            } catch (_: Throwable) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-        } else if (!isThresholdReached) {
-            hasHapticClicked = false
-        }
-    }
-
-    AnimatedVisibility(
-        visible = !isItemLeaving,
-        enter = expandVertically(
-            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-        ) + fadeIn(animationSpec = tween(durationMillis = 250)),
-        exit = fadeOut(animationSpec = tween(180)) + shrinkVertically(animationSpec = tween(220))
+    de.kjltowinkler.msapp.ui.components.SwipeRevealItem(
+        itemKey = item.id,
+        backgroundColor = Color(0xFF6DD58C),
+        iconPainter = painterResource(Res.drawable.ic_archive),
+        iconTint = Color(0xFF0A3818),
+        iconContentDescription = "Archivieren",
+        onAction = onDismiss,
+        animateOutOnAction = true,
+        enableStartToEnd = false,
+        enableEndToStart = true,
+        backgroundModifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
     ) {
-        SwipeToDismissBox(
-            state = dismissState,
-            enableDismissFromStartToEnd = false,
-            enableDismissFromEndToStart = true,
-            backgroundContent = {
-                val direction = dismissState.dismissDirection
-                val alignment = when (direction) {
-                    SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
-                    else -> Alignment.Center
-                }
-
-                // Dynamisches Icon-Verhalten wie in Gmail (analog zum Vertretungsplan)
-                val progress = dismissState.progress
-                val iconScale = (progress * 1.25f).coerceIn(0.6f, 1.15f)
-                val iconAlpha = (progress * 2.5f).coerceIn(0f, 1f)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp)
-                        .clip(shape)
-                        .background(Color(0xFF6DD58C))
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = alignment
-                ) {
-                    if (direction != SwipeToDismissBoxValue.Settled) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_archive),
-                            contentDescription = "Archivieren",
-                            tint = Color(0xFF0A3818),
-                            modifier = Modifier
-                                .size(24.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                    alpha = iconAlpha
-                                }
-                        )
-                    }
-                }
-            }
+        Surface(
+            shape = shape,
+            color = cardBackground,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(shape)
+                .clickable(onClick = onClick)
+                .handCursor()
         ) {
-            Surface(
-                shape = shape,
-                color = cardBackground,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(shape)
-                    .clickable(onClick = onClick)
-                    .handCursor()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.5.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = textPrimary
-                        )
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = textPrimary
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = item.message,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = textSecondary,
-                            lineHeight = 22.sp
-                        )
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = item.message,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = textSecondary,
+                        lineHeight = 22.sp
                     )
-                }
+                )
             }
         }
     }
@@ -446,6 +371,10 @@ private fun defaultHandleNotificationClick(
         NotificationType.TASK -> {
             onBackClicked()
             NavigationEvents.emit("tasks", item.targetId)
+        }
+        NotificationType.EXAM -> {
+            onBackClicked()
+            NavigationEvents.emit("exams", item.targetId)
         }
         NotificationType.GENERAL -> {
             onBackClicked()

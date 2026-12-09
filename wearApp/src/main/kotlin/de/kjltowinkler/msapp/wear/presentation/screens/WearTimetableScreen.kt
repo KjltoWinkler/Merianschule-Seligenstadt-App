@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,16 +56,19 @@ import androidx.wear.compose.ui.tooling.preview.WearPreviewFontScales
 import de.kjltowinkler.msapp.data.backend.BackendApiClient
 import de.kjltowinkler.msapp.data.substitution.SubstitutionEntry
 import de.kjltowinkler.msapp.data.substitution.SubstitutionRepository
+import de.kjltowinkler.msapp.data.substitution.SubstitutionSyncManager
 import de.kjltowinkler.msapp.data.task.getCurrentTime
 import de.kjltowinkler.msapp.data.task.getTodayDate
 import de.kjltowinkler.msapp.data.timetable.TimetableDay
 import de.kjltowinkler.msapp.data.timetable.TimetableLesson
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
+import de.kjltowinkler.msapp.data.timetable.TimetableSyncManager
 import de.kjltowinkler.msapp.data.timetable.getInitialTimetableDay
 import de.kjltowinkler.msapp.theme.SubjectColor
 import de.kjltowinkler.msapp.wear.R
 import de.kjltowinkler.msapp.wear.presentation.theme.GoogleSansRounded
 import de.kjltowinkler.msapp.wear.presentation.theme.WearAppTheme
+import de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates
 import kotlinx.coroutines.launch
 
 /**
@@ -77,6 +81,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun WearTimetableScreen() {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var selectedDay by remember { mutableStateOf(getInitialTimetableDay()) }
     var substitutions by remember {
@@ -86,12 +91,30 @@ fun WearTimetableScreen() {
 
     LaunchedEffect(Unit) {
         TimetableRepository.loadFromCache()
-        if (BackendApiClient.isLoggedIn) {
-            TimetableRepository.loadFromServer()
+        isRefreshing = true
+        try {
+            if (BackendApiClient.isLoggedIn) {
+                TimetableRepository.loadFromServer()
+            }
+            val loadedSubs = SubstitutionRepository.loadSubstitutions(forceRefresh = true)
+            if (loadedSubs.isNotEmpty()) {
+                substitutions = loadedSubs
+            }
+            requestAllTileUpdates(context)
+        } finally {
+            isRefreshing = false
         }
-        val loadedSubs = SubstitutionRepository.loadSubstitutions(forceRefresh = false)
-        if (loadedSubs.isNotEmpty()) {
-            substitutions = loadedSubs
+    }
+
+    LaunchedEffect(Unit) {
+        SubstitutionSyncManager.changeEvents.collect {
+            substitutions = SubstitutionRepository.getInitialOrCachedEntries()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        TimetableSyncManager.timetableUpdatedEvents.collect {
+            TimetableRepository.loadFromCache()
         }
     }
 

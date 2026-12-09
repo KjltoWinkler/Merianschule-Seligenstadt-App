@@ -43,6 +43,7 @@ fun DesktopStartseiteDashboard(
     accountName: String,
     onNavigateToTab: (Int) -> Unit,
     onAddNewTask: () -> Unit,
+    onAddNewExam: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val pendingTasks = remember { TasksRepository.tasks }

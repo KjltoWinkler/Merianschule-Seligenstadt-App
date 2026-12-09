@@ -110,6 +110,16 @@ object SettingsRepository {
         updateSettings(settings.copy(reminderLeadTime = leadTime))
     }
 
+    fun updateExamReminderEnabled(enabled: Boolean) {
+        if (settings.examReminderEnabled == enabled) return
+        updateSettings(settings.copy(examReminderEnabled = enabled))
+    }
+
+    fun updateExamReminderDaysBefore(days: Int) {
+        if (settings.examReminderDaysBefore == days) return
+        updateSettings(settings.copy(examReminderDaysBefore = days))
+    }
+
     fun updateSchoolWayEnabled(enabled: Boolean) {
         if (settings.schoolWayEnabled == enabled) return
         updateSettings(settings.copy(schoolWayEnabled = enabled))

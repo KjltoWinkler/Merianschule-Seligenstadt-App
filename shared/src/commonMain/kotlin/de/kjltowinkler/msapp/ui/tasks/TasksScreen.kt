@@ -172,10 +172,20 @@ fun TasksScreen(
     var burstCounter by remember { mutableStateOf(0L) }
     var undoTask by remember { mutableStateOf<TaskItem?>(null) }
     var undoBannerTrigger by remember { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(undoTask?.id, undoBannerTrigger) {
-        if (undoTask != null) {
-            kotlinx.coroutines.delay(4000)
+        val task = undoTask
+        if (task != null) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = "Erledigt: ${task.title}",
+                actionLabel = "Rückgängig",
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                TasksRepository.toggleCompleted(task.id)
+            }
             undoTask = null
         }
     }
@@ -1118,56 +1128,13 @@ fun TasksScreen(
             )
         }
 
-        AnimatedVisibility(
-            visible = undoTask != null,
-            enter = slideInVertically(
-                initialOffsetY = { it / 2 },
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(180)),
-            exit = slideOutVertically(
-                targetOffsetY = { it / 2 },
-                animationSpec = tween(180, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(150)),
+        SnackbarHost(
+            hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 16.dp, end = 88.dp, bottom = 18.dp)
-        ) {
-            undoTask?.let { completedTask ->
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.inverseSurface,
-                    contentColor = colorScheme.inverseOnSurface,
-                    shadowElevation = 6.dp
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-                    ) {
-                        Text(
-                            text = "Erledigt: ${completedTask.title}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Text(
-                            text = "Rückgängig",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = colorScheme.inversePrimary,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
-                                    TasksRepository.toggleCompleted(completedTask.id)
-                                    undoTask = null
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                                .handCursor()
-                        )
-                    }
-                }
-            }
-        }
+                .padding(end = 84.dp)
+                .navigationBarsPadding()
+        )
 
         FloatingActionButtonMenu(
             modifier = Modifier.align(Alignment.BottomEnd),

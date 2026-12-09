@@ -23,12 +23,23 @@ import de.kjltowinkler.msapp.data.substitution.SubstitutionEntry
 import de.kjltowinkler.msapp.data.substitution.SubstitutionRepository
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
 import de.kjltowinkler.msapp.util.AppContextProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Wear OS Tile für den Vertretungsplan (Google Material 3 ProtoLayout).
  * Nutzt die gesamte verfügbare Fläche durch expandierende, gestapelte Karten.
  */
 class SubstitutionTileService : TileService() {
+
+    private val tileScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    companion object {
+        private var lastBackgroundSyncMillis = 0L
+        private const val TILE_SYNC_COOLDOWN_MS = 60_000L
+    }
 
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest
@@ -40,6 +51,21 @@ class SubstitutionTileService : TileService() {
         } else {
             emptyList()
         }
+
+        val now = System.currentTimeMillis()
+        if (BackendApiClient.isLoggedIn && now - lastBackgroundSyncMillis >= TILE_SYNC_COOLDOWN_MS) {
+            lastBackgroundSyncMillis = now
+            val appCtx = applicationContext
+            tileScope.launch {
+                val fresh = runCatching {
+                    SubstitutionRepository.loadSubstitutions(forceRefresh = true)
+                }.getOrNull()
+                if (fresh != null && fresh != entries) {
+                    getUpdater(appCtx).requestUpdate(SubstitutionTileService::class.java)
+                }
+            }
+        }
+
         val tile = buildSubstitutionTile(
             context = applicationContext,
             deviceConfiguration = requestParams.deviceConfiguration,

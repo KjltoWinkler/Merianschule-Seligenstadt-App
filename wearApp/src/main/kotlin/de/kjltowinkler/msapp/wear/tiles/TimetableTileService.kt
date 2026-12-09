@@ -28,6 +28,10 @@ import de.kjltowinkler.msapp.data.timetable.TimetableLesson
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
 import de.kjltowinkler.msapp.data.timetable.findNextLesson
 import de.kjltowinkler.msapp.util.AppContextProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Wear OS Tile für den Stundenplan (Google Material 3 ProtoLayout).
@@ -36,6 +40,13 @@ import de.kjltowinkler.msapp.util.AppContextProvider
  */
 class TimetableTileService : TileService() {
 
+    private val tileScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    companion object {
+        private var lastBackgroundSyncMillis = 0L
+        private const val TILE_SYNC_COOLDOWN_MS = 60_000L
+    }
+
     override fun onTileRequest(
         requestParams: RequestBuilders.TileRequest
     ): ListenableFuture<TileBuilders.Tile> {
@@ -43,6 +54,20 @@ class TimetableTileService : TileService() {
         BackendApiClient.loadSavedSession()
         if (BackendApiClient.isLoggedIn) {
             TimetableRepository.loadFromCache()
+            val now = System.currentTimeMillis()
+            if (now - lastBackgroundSyncMillis >= TILE_SYNC_COOLDOWN_MS) {
+                lastBackgroundSyncMillis = now
+                val appCtx = applicationContext
+                tileScope.launch {
+                    val timetableUpdated = runCatching { TimetableRepository.loadFromServer() }.getOrDefault(false)
+                    val subsUpdated = runCatching {
+                        SubstitutionRepository.loadSubstitutions(forceRefresh = true)
+                    }.isSuccess
+                    if (timetableUpdated || subsUpdated) {
+                        getUpdater(appCtx).requestUpdate(TimetableTileService::class.java)
+                    }
+                }
+            }
         }
 
         val tile = buildTimetableTile(

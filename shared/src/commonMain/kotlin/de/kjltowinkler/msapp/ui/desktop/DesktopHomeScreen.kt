@@ -50,30 +50,45 @@ fun DesktopHomeScreen(
     var highlightedSubstitutionEntryId by remember { mutableStateOf<String?>(null) }
     var highlightedTaskId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        de.kjltowinkler.msapp.util.NavigationEvents.targetFlow.collect { target ->
-            when (target.route) {
-                "substitution", "vplan" -> {
-                    selectedTab = 2
-                    highlightedSubstitutionEntryId = target.highlightId
-                }
-                "tasks", "aufgaben" -> {
-                    selectedTab = 3
-                    highlightedTaskId = target.highlightId
-                }
-                "home", "startseite" -> {
-                    selectedTab = 0
-                }
-                "timetable", "stundenplan" -> {
-                    selectedTab = 1
-                }
+    val handleNavigationTarget: (de.kjltowinkler.msapp.util.NavigationTarget) -> Unit = { target ->
+        when (target.route) {
+            "substitution", "vplan" -> {
+                selectedTab = 2
+                highlightedSubstitutionEntryId = target.highlightId
             }
+            "tasks", "aufgaben" -> {
+                selectedTab = 3
+                highlightedTaskId = target.highlightId
+            }
+            "home", "startseite" -> {
+                selectedTab = 0
+            }
+            "timetable", "stundenplan" -> {
+                selectedTab = 1
+            }
+            "exams", "klausuren" -> {
+                selectedTab = 4
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val homeRoutes = setOf(
+            "substitution", "vplan", "tasks", "aufgaben",
+            "home", "startseite", "timetable", "stundenplan",
+            "exams", "klausuren"
+        )
+        de.kjltowinkler.msapp.util.NavigationEvents.consumePendingTargetForRoutes(homeRoutes)
+            ?.let(handleNavigationTarget)
+        de.kjltowinkler.msapp.util.NavigationEvents.targetFlow.collect { target ->
+            handleNavigationTarget(target)
         }
     }
 
     var searchQuery by remember { mutableStateOf("") }
     var isRefreshing by remember { mutableStateOf(false) }
     var showNewTaskDialog by remember { mutableStateOf(false) }
+    var showNewExamDialog by remember { mutableStateOf(false) }
     var isNewTaskStarred by remember { mutableStateOf(false) }
     var newTaskTargetListId by remember { mutableStateOf("my_tasks") }
     var isNewTaskSchoolTask by remember { mutableStateOf(false) }
@@ -137,6 +152,10 @@ fun DesktopHomeScreen(
                                 selectedTab = 3
                                 true
                             }
+                            Key.Five -> {
+                                selectedTab = 4
+                                true
+                            }
                             else -> false
                         }
                     } else false
@@ -154,7 +173,8 @@ fun DesktopHomeScreen(
                     avatarUrl = avatarUrl,
                     onProfileClicked = onProfileClicked,
                     substitutionBadgeCount = substitutionsCount,
-                    tasksBadgeCount = tasksCount
+                    tasksBadgeCount = tasksCount,
+                    examsBadgeCount = de.kjltowinkler.msapp.data.exam.ExamsRepository.getUpcomingExams().size
                 )
 
                 // --- 2. HAUPT-INHALTSBEREICH ---
@@ -182,7 +202,11 @@ fun DesktopHomeScreen(
                             }
                         },
                         onPrimaryActionClicked = {
-                            showNewTaskDialog = true
+                            if (selectedTab == 4) {
+                                showNewExamDialog = true
+                            } else {
+                                showNewTaskDialog = true
+                            }
                         }
                     )
 
@@ -207,7 +231,8 @@ fun DesktopHomeScreen(
                                     DesktopStartseiteDashboard(
                                         accountName = accountName,
                                         onNavigateToTab = { selectedTab = it },
-                                        onAddNewTask = { showNewTaskDialog = true }
+                                        onAddNewTask = { showNewTaskDialog = true },
+                                        onAddNewExam = { showNewExamDialog = true }
                                     )
                                 }
                                 1 -> {
@@ -255,6 +280,13 @@ fun DesktopHomeScreen(
                                         }
                                     )
                                 }
+                                4 -> {
+                                    // Klausuren
+                                    de.kjltowinkler.msapp.ui.exams.ExamsScreen(
+                                        modifier = Modifier.fillMaxSize(),
+                                        isDesktop = true
+                                    )
+                                }
                             }
                         }
                     }
@@ -274,6 +306,14 @@ fun DesktopHomeScreen(
                     onSaveTask = { newTask ->
                         TasksRepository.addTask(newTask)
                     }
+                )
+            }
+
+            if (showNewExamDialog) {
+                de.kjltowinkler.msapp.ui.exams.ExamEditorModal(
+                    existingExam = null,
+                    isDesktop = true,
+                    onDismiss = { showNewExamDialog = false }
                 )
             }
 

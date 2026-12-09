@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -80,163 +81,29 @@ fun SwipeableSubstitutionItem(
     onDragActiveChange: ((Boolean) -> Unit)? = null,
     isHighlighted: Boolean = false
 ) {
-    val haptic = LocalHapticFeedback.current
-    var hasHapticClicked by remember(entry.id) { mutableStateOf(false) }
-    var shouldExecuteActionOnRelease by remember(entry.id) { mutableStateOf(false) }
-    var isItemLeaving by remember(entry.id) { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
-
-    val currentEntry by rememberUpdatedState(entry)
-    val currentOnDismissed by rememberUpdatedState(onDismissed)
-    val currentAnimateOnDismiss by rememberUpdatedState(animateOnDismiss)
-    val currentOnDragActiveChange by rememberUpdatedState(onDragActiveChange)
-
-    var actionTriggered by remember(entry.id) { mutableStateOf(false) }
-    var latestOffset by remember(entry.id) { mutableFloatStateOf(0f) }
-
-    // Wisch-Schwellenwert auf 35 % setzen (genau wie in Gmail)
-    val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { totalDistance -> totalDistance * 0.35f },
-        confirmValueChange = { dismissValue ->
-            // Wird aufgerufen, wenn der Nutzer den Finger hebt (Loslassen):
-            if ((dismissValue == SwipeToDismissBoxValue.StartToEnd || dismissValue == SwipeToDismissBoxValue.EndToStart) && !actionTriggered) {
-                actionTriggered = true
-                currentOnDragActiveChange?.invoke(false)
-                if (currentAnimateOnDismiss) {
-                    // Im "Markiert"-Tab: Die Karte gleitet vollständig bis an den Rand hinaus und der Platz schrumpft zusammen
-                    coroutineScope.launch {
-                        delay(180)
-                        isItemLeaving = true
-                        delay(220)
-                        currentOnDismissed(currentEntry)
-                    }
-                    true // Erlaubt SwipeToDismissBox, vollständig aus dem Bildschirm zu sliden
-                } else {
-                    // In den anderen Tabs federt die Karte nach der Markierung zurück
-                    currentOnDismissed(currentEntry)
-                    coroutineScope.launch {
-                        delay(350)
-                        actionTriggered = false
-                    }
-                    false
-                }
-            } else {
-                currentOnDragActiveChange?.invoke(false)
-                false
-            }
-        }
-    )
-
-    DisposableEffect(entry.id) {
-        onDispose {
-            currentOnDragActiveChange?.invoke(false)
-        }
-    }
-
-    LaunchedEffect(dismissState, actionTriggered) {
-        snapshotFlow {
-            if (actionTriggered) {
-                0f
-            } else {
-                try {
-                    dismissState.requireOffset()
-                } catch (_: Exception) {
-                    0f
-                }
-            }
-        }.collect { offset ->
-            val wasDragging = latestOffset != 0f
-            val isDragging = !actionTriggered && kotlin.math.abs(offset) > 0.5f
-            latestOffset = if (isDragging) offset else 0f
-            // Parent über Drag-Status informieren, damit der Pager gesperrt werden kann
-            if (wasDragging != isDragging) {
-                currentOnDragActiveChange?.invoke(isDragging)
-            }
-        }
-    }
-
-    // --- GENAU BEIM ERREICHEN DES THRESHOLDS: Haptischer Klick als Bestätigung ---
-    val isThresholdReached = dismissState.targetValue != SwipeToDismissBoxValue.Settled
-
-    LaunchedEffect(isThresholdReached) {
-        if (isThresholdReached && !hasHapticClicked) {
-            hasHapticClicked = true
-            shouldExecuteActionOnRelease = true
-            try {
-                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-            } catch (_: Exception) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-        } else if (!isThresholdReached) {
-            // Wenn der Nutzer wieder zurückzieht (Abbruch vor dem Loslassen)
-            hasHapticClicked = false
-            shouldExecuteActionOnRelease = false
-        }
-    }
-
-    AnimatedVisibility(
-        visible = !isItemLeaving,
-        enter = expandVertically(
-            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-        ) + fadeIn(
-            animationSpec = tween(durationMillis = 250)
+    de.kjltowinkler.msapp.ui.components.SwipeRevealItem(
+        itemKey = entry.id,
+        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+        iconPainter = painterResource(
+            if (entry.isMarked) Res.drawable.ic_star_outline else Res.drawable.ic_star_filled
         ),
-        exit = fadeOut(animationSpec = tween(180)) + shrinkVertically(animationSpec = tween(220))
+        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+        iconContentDescription = if (entry.isMarked) "Entmarkieren" else "Markieren",
+        onAction = { onDismissed(entry) },
+        animateOutOnAction = animateOnDismiss,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 3.dp),
+        onDragActiveChange = onDragActiveChange
     ) {
-        SwipeToDismissBox(
-            state = dismissState,
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(bottom = 3.dp),
-            backgroundContent = {
-                val direction = dismissState.dismissDirection
-                val alignment = when (direction) {
-                    SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                    SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
-                    else -> Alignment.Center
-                }
-
-                // Dynamisches Icon-Verhalten wie in Gmail
-                val progress = dismissState.progress
-                val iconScale = (progress * 1.25f).coerceIn(0.6f, 1.15f)
-                val iconAlpha = (progress * 2.5f).coerceIn(0f, 1f)
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(cardShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = alignment
-                ) {
-                    if (direction != SwipeToDismissBoxValue.Settled) {
-                        Icon(
-                            painter = painterResource(
-                                if (entry.isMarked) Res.drawable.ic_star_outline else Res.drawable.ic_star_filled
-                            ),
-                            contentDescription = if (entry.isMarked) "Entmarkieren" else "Markieren",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                    alpha = iconAlpha
-                                }
-                        )
-                    }
-                }
-            }
-        ) {
-            SubstitutionItemCard(
-                entry = entry,
-                shape = cardShape,
-                onClick = onItemClick,
-                onToggleMark = { toggled -> onDismissed(toggled) },
-                modifier = Modifier.fillMaxWidth(),
-                isHighlighted = isHighlighted
-            )
-        }
+        SubstitutionItemCard(
+            entry = entry,
+            shape = cardShape,
+            onClick = onItemClick,
+            onToggleMark = { toggled -> onDismissed(toggled) },
+            modifier = Modifier.fillMaxWidth(),
+            isHighlighted = isHighlighted
+        )
     }
 }
 
@@ -540,7 +407,23 @@ fun SubstitutionPlanScreen(
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val userClassForTabs = remember { de.kjltowinkler.msapp.data.backend.BackendApiClient.currentUser?.className ?: "09AR" }
+                val currentWeekEntriesForTabs = remember(allEntries, today) {
+                    allEntries.filter { it.date.isBlank() || today.isDateInCurrentWeek(it.date) }
+                }
+                val courseFilteredForTabs = remember(currentWeekEntriesForTabs, userClassForTabs, de.kjltowinkler.msapp.data.courses.CourseRepository.courses.size) {
+                    currentWeekEntriesForTabs.filter {
+                        de.kjltowinkler.msapp.data.courses.CourseRepository.isEntryRelevant(it, userClassForTabs)
+                    }
+                }
                 options.forEachIndexed { index, filter ->
+                    val count = when (filter) {
+                        SubstitutionFilter.ALL -> courseFilteredForTabs.size
+                        SubstitutionFilter.MARKED -> currentWeekEntriesForTabs.count { it.isMarked }
+                        SubstitutionFilter.CANCELLATION -> courseFilteredForTabs.count { it.type.equals("Entfall", ignoreCase = true) }
+                        SubstitutionFilter.SUBSTITUTION -> courseFilteredForTabs.count { it.type.equals("Vertretung", ignoreCase = true) }
+                        SubstitutionFilter.RELOCATION -> courseFilteredForTabs.count { it.type.equals("Verlegung", ignoreCase = true) }
+                    }
                     ToggleButton(
                         checked = currentRealPage == index,
                         onCheckedChange = {
@@ -563,18 +446,29 @@ fun SubstitutionPlanScreen(
                             .handCursor()
                             .semantics { role = Role.RadioButton },
                     ) {
-                        if (filter.hasStar) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_star_filled),
-                                contentDescription = null,
-                                modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                            )
-                            Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (filter.hasStar) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_star_filled),
+                                    contentDescription = filter.label,
+                                    modifier = Modifier.size(ToggleButtonDefaults.IconSize),
+                                )
+                            } else {
+                                Text(
+                                    text = filter.label,
+                                    softWrap = false
+                                )
+                            }
+                            if (count > 0) {
+                                de.kjltowinkler.msapp.ui.components.TabCountBadge(
+                                    count = count,
+                                    isSelected = currentRealPage == index
+                                )
+                            }
                         }
-                        Text(
-                            text = filter.label,
-                            softWrap = false
-                        )
                     }
                 }
             }

@@ -170,6 +170,7 @@ data class HealthStatusResponse(
         authRoutes()
         userRoutes()
         taskRoutes()
+        examRoutes()
         substitutionRoutes()
         timetableRoutes()
         newsRoutes()

@@ -18,6 +18,8 @@ data class UserSettings(
     val vplanUpdatesEnabled: Boolean = true,
     val taskReminderEnabled: Boolean = true,
     val reminderLeadTime: String = "1 Tag",
+    val examReminderEnabled: Boolean = true,
+    val examReminderDaysBefore: Int = 3,
     val schoolWayEnabled: Boolean = true,
     val schoolWay: SchoolWayConfig = SchoolWayConfig()
 )

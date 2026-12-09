@@ -167,32 +167,48 @@ fun MobileHomeScreen(
     var showFabMenu by remember { mutableStateOf(false) }
     var showCreateNewsDialog by remember { mutableStateOf(false) }
 
+    var showQuickCreateExamSheet by remember { mutableStateOf(false) }
+
     val isTeacherOrAdmin = remember {
         val role = de.kjltowinkler.msapp.data.backend.BackendApiClient.currentUser?.role?.uppercase()
         role in listOf("TEACHER", "ADMIN", "LEHRER")
     }
 
-    LaunchedEffect(Unit) {
-        de.kjltowinkler.msapp.util.NavigationEvents.targetFlow.collect { target ->
-            when (target.route) {
-                "news", "neuigkeiten" -> {
-                    showNeuigkeitenScreen = true
-                }
-                "substitution", "vplan" -> {
-                    selectedTab = 2
-                    highlightedSubstitutionEntryId = target.highlightId
-                }
-                "tasks", "aufgaben" -> {
-                    selectedTab = 3
-                    highlightedTaskId = target.highlightId
-                }
-                "home", "startseite" -> {
-                    selectedTab = 0
-                }
-                "timetable", "stundenplan" -> {
-                    selectedTab = 1
-                }
+    val handleNavigationTarget: (de.kjltowinkler.msapp.util.NavigationTarget) -> Unit = { target ->
+        when (target.route) {
+            "news", "neuigkeiten" -> {
+                showNeuigkeitenScreen = true
             }
+            "substitution", "vplan" -> {
+                selectedTab = 2
+                highlightedSubstitutionEntryId = target.highlightId
+            }
+            "tasks", "aufgaben" -> {
+                selectedTab = 3
+                highlightedTaskId = target.highlightId
+            }
+            "home", "startseite" -> {
+                selectedTab = 0
+            }
+            "timetable", "stundenplan" -> {
+                selectedTab = 1
+            }
+            "exams", "klausuren" -> {
+                selectedTab = 4
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val homeRoutes = setOf(
+            "news", "neuigkeiten", "substitution", "vplan",
+            "tasks", "aufgaben", "home", "startseite",
+            "timetable", "stundenplan", "exams", "klausuren"
+        )
+        de.kjltowinkler.msapp.util.NavigationEvents.consumePendingTargetForRoutes(homeRoutes)
+            ?.let(handleNavigationTarget)
+        de.kjltowinkler.msapp.util.NavigationEvents.targetFlow.collect { target ->
+            handleNavigationTarget(target)
         }
     }
 
@@ -200,7 +216,8 @@ fun MobileHomeScreen(
         "Startseite" to (Res.drawable.ic_nav_home_filled to Res.drawable.ic_nav_home_outlined),
         "Stundenpl." to (Res.drawable.ic_nav_schedule to Res.drawable.ic_nav_schedule),
         "Vertretugspl." to (Res.drawable.ic_nav_event_note to Res.drawable.ic_nav_event_note),
-        "Aufgaben" to (Res.drawable.ic_nav_checklist_rtl to Res.drawable.ic_nav_checklist_rtl)
+        "Aufgaben" to (Res.drawable.ic_nav_checklist_rtl to Res.drawable.ic_nav_checklist_rtl),
+        "Klausuren" to (Res.drawable.ic_assignment_filled to Res.drawable.ic_assignment)
     )
 
     // SearchBar States gemäß SimpleSearchBarSample
@@ -307,6 +324,8 @@ fun MobileHomeScreen(
     }
 
     var showNewTaskBottomSheet by remember { mutableStateOf(false) }
+    var showExamEditorBottomSheet by remember { mutableStateOf(false) }
+    var examEditorTarget by remember { mutableStateOf<de.kjltowinkler.msapp.data.exam.ExamItem?>(null) }
     var isNewTaskStarred by remember { mutableStateOf(false) }
     var newTaskTargetListId by remember { mutableStateOf("my_tasks") }
     var isNewTaskSchoolTask by remember { mutableStateOf(false) }
@@ -373,8 +392,10 @@ fun MobileHomeScreen(
                         label = {
                             Text(
                                 text = label,
+                                maxLines = 1,
+                                softWrap = false,
                                 style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 12.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     fontSynthesis = androidx.compose.ui.text.font.FontSynthesis.None
                                 )
@@ -426,6 +447,8 @@ fun MobileHomeScreen(
                     enabled = selectedTab != 0 &&
                         searchBarState.currentValue != SearchBarValue.Expanded &&
                         !showNewTaskBottomSheet &&
+                        !showExamEditorBottomSheet &&
+                        examEditorTarget == null &&
                         !showNewListScreen &&
                         shareListTarget == null &&
                         !showNeuigkeitenScreen &&
@@ -652,7 +675,7 @@ fun MobileHomeScreen(
                                 onHighlightHandled = { highlightedSubstitutionEntryId = null }
                             )
                         }
-                        else -> {
+                        3 -> {
                             de.kjltowinkler.msapp.ui.tasks.TasksScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 useMaterialYou = useMaterialYou,
@@ -669,6 +692,21 @@ fun MobileHomeScreen(
                                 },
                                 onShareListClicked = { listToShare ->
                                     shareListTarget = listToShare
+                                }
+                            )
+                        }
+                        else -> {
+                            de.kjltowinkler.msapp.ui.exams.ExamsScreen(
+                                modifier = Modifier.fillMaxSize(),
+                                isDesktop = false,
+                                useMaterialYou = useMaterialYou,
+                                onAddExamClicked = {
+                                    examEditorTarget = null
+                                    showExamEditorBottomSheet = true
+                                },
+                                onEditExamClicked = { exam ->
+                                    examEditorTarget = exam
+                                    showExamEditorBottomSheet = true
                                 }
                             )
                         }
@@ -725,7 +763,11 @@ fun MobileHomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        textFieldState.setTextAndPlaceCursorAtEnd(suggestion)
+                                        if (suggestion.contains("Klausur", ignoreCase = true)) {
+                                            selectedTab = 4
+                                        } else {
+                                            textFieldState.setTextAndPlaceCursorAtEnd(suggestion)
+                                        }
                                         scope.launch { searchBarState.animateToCollapsed() }
                                     }
                             )
@@ -896,6 +938,46 @@ fun MobileHomeScreen(
                     newTaskSubject = ""
                 }
             )
+        }
+
+        if (showExamEditorBottomSheet) {
+            val editingTarget = examEditorTarget
+            if (editingTarget != null) {
+                val currentExam = de.kjltowinkler.msapp.data.exam.ExamsRepository.exams.find { it.id == editingTarget.id } ?: editingTarget
+                de.kjltowinkler.msapp.ui.exams.ExamDetailBottomSheet(
+                    exam = currentExam,
+                    useMaterialYou = useMaterialYou,
+                    onDismissRequest = {
+                        showExamEditorBottomSheet = false
+                        examEditorTarget = null
+                    },
+                    onUpdateExam = { updated ->
+                        de.kjltowinkler.msapp.data.exam.ExamsRepository.updateExam(updated)
+                    },
+                    onDeleteExam = { examId ->
+                        de.kjltowinkler.msapp.data.exam.ExamsRepository.deleteExam(examId)
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar("Klausurtermin gelöscht", duration = SnackbarDuration.Short)
+                        }
+                    }
+                )
+            } else {
+                de.kjltowinkler.msapp.ui.exams.ExamEditorModal(
+                    existingExam = null,
+                    isDesktop = false,
+                    onDismiss = {
+                        showExamEditorBottomSheet = false
+                        examEditorTarget = null
+                    },
+                    onSaved = {
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar("Klausurtermin eingetragen", duration = SnackbarDuration.Short)
+                        }
+                    }
+                )
+            }
         }
 
         if (showNewListScreen) {

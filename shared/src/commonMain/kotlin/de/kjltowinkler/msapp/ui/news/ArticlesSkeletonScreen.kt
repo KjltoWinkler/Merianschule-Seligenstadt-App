@@ -202,39 +202,55 @@ fun rememberArticlesShimmerBrush(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     val baseColor = when {
-        useMaterialYou -> MaterialTheme.colorScheme.surfaceContainerHighest
-        isDark -> Color(0xFF2C332E) // Exakte Figma-Farbe #2c332e
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+        useMaterialYou -> lerp(
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.primary,
+            if (isDark) 0.08f else 0.04f
+        )
+        isDark -> Color(0xFF213142)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
     val highlightColor = when {
         useMaterialYou -> lerp(
-            baseColor,
+            MaterialTheme.colorScheme.surfaceContainerHighest,
             MaterialTheme.colorScheme.primary,
-            if (isDark) 0.12f else 0.10f
+            if (isDark) 0.16f else 0.10f
         )
-        isDark -> Color(0xFF3B463E)
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+        isDark -> Color(0xFF2B3F54)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
     }
 
     val transition = rememberInfiniteTransition(label = "articles_skeleton_shimmer")
+    val pulseProgress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "articles_skeleton_pulse"
+    )
     val translateAnim by transition.animateFloat(
-        initialValue = -600f,
+        initialValue = -800f,
         targetValue = 1800f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "articles_skeleton_translate"
     )
 
+    val subtleBase = lerp(baseColor, highlightColor, pulseProgress * 0.45f)
+    val subtlePeak = lerp(baseColor, highlightColor, 0.55f + pulseProgress * 0.45f)
+
     return Brush.linearGradient(
         colors = listOf(
-            baseColor,
-            highlightColor,
-            baseColor
+            subtleBase,
+            subtlePeak,
+            subtleBase
         ),
-        start = Offset(translateAnim, translateAnim),
-        end = Offset(translateAnim + 400f, translateAnim + 400f)
+        start = Offset(translateAnim, translateAnim * 0.5f),
+        end = Offset(translateAnim + 900f, translateAnim * 0.5f + 900f)
     )
 }

@@ -8,6 +8,7 @@ enum class NotificationType {
     SUBSTITUTION,  // Vertretungsplan (Unterrichtsentfall, Vertretung, Raumänderung)
     TIMETABLE,     // Stundenplan (Aktualisierung oder neuer Plan)
     TASK,          // Aufgaben & Fristen
+    EXAM,          // Klausuren & Klassenarbeiten
     GENERAL        // App-Updates oder allgemeine Mitteilungen
 }
 

@@ -84,4 +84,13 @@ object NavigationEvents {
         }
         return null
     }
+
+    fun consumePendingTargetForRoutes(routes: Set<String>): NavigationTarget? {
+        val target = pendingTarget
+        if (target != null && target.route in routes) {
+            pendingTarget = null
+            return target
+        }
+        return null
+    }
 }

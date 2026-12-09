@@ -1,5 +1,7 @@
 package de.kjltowinkler.msapp.wear.presentation.screens
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +67,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun WearTasksScreen(
     onCreateTaskClick: (selectedListId: String) -> Unit,
+    onEditTaskClick: (taskId: String) -> Unit = {},
     onLoginRequiredClick: () -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -112,6 +119,7 @@ fun WearTasksScreen(
             }
         },
         onCreateTaskClick = { onCreateTaskClick(selectedListId) },
+        onEditTaskClick = onEditTaskClick,
         onLoginRequiredClick = onLoginRequiredClick
     )
 }
@@ -129,6 +137,7 @@ fun WearTasksScreenContent(
     onToggleTask: (String) -> Unit,
     onSyncClick: () -> Unit,
     onCreateTaskClick: () -> Unit,
+    onEditTaskClick: (String) -> Unit = {},
     onLoginRequiredClick: () -> Unit
 ) {
     val scrollState = rememberTransformingLazyColumnState()
@@ -326,6 +335,7 @@ fun WearTasksScreenContent(
                     WearTaskCheckboxItem(
                         task = task,
                         onCheckedChange = { onToggleTask(task.id) },
+                        onLongPress = { onEditTaskClick(task.id) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .transformedHeight(this, transformationSpec),
@@ -352,6 +362,7 @@ fun WearTasksScreenContent(
                         WearTaskCheckboxItem(
                             task = task,
                             onCheckedChange = { onToggleTask(task.id) },
+                            onLongPress = { onEditTaskClick(task.id) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .transformedHeight(this, transformationSpec),
@@ -372,9 +383,11 @@ fun WearTasksScreenContent(
 private fun WearTaskCheckboxItem(
     task: TaskItem,
     onCheckedChange: (Boolean) -> Unit,
+    onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
     transformation: SurfaceTransformation
 ) {
+    val haptic = LocalHapticFeedback.current
     val subtitle = buildString {
         if (task.subject.isNotBlank()) append(task.subject)
         if (task.dueDate.isNotBlank()) {
@@ -390,7 +403,43 @@ private fun WearTaskCheckboxItem(
     CheckboxButton(
         checked = task.isCompleted,
         onCheckedChange = onCheckedChange,
-        modifier = modifier,
+        modifier = modifier.pointerInput(task.id) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+                val touchSlop = viewConfiguration.touchSlop
+                val startPos = down.position
+                var cancelledOrReleased = false
+
+                val result = withTimeoutOrNull(longPressTimeout) {
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || !change.pressed) {
+                            cancelledOrReleased = true
+                            break
+                        }
+                        if ((change.position - startPos).getDistance() > touchSlop) {
+                            cancelledOrReleased = true
+                            break
+                        }
+                    }
+                    true
+                }
+
+                if (result == null && !cancelledOrReleased) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress()
+                    // Restliches Loslassen abfangen, damit Checkbox nicht zusätzlich umgeschaltet wird
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                }
+            }
+        },
         transformation = transformation,
         colors = CheckboxButtonDefaults.checkboxButtonColors(),
         secondaryLabel = if (subtitle.isNotBlank()) {

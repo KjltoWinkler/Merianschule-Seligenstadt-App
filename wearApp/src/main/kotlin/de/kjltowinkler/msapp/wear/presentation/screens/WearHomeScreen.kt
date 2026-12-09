@@ -73,6 +73,7 @@ fun WearHomeScreen(
     onTimetableClick: () -> Unit = {},
     onSubstitutionClick: () -> Unit = {},
     onTasksClick: () -> Unit = {},
+    onExamsClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {}
 ) {
     val scrollState = rememberTransformingLazyColumnState()
@@ -167,6 +168,18 @@ fun WearHomeScreen(
                     label = "Aufgaben",
                     iconRes = R.drawable.ic_nav_checklist_rtl,
                     onClick = onTasksClick,
+                    transformationScope = this,
+                    transformationSpec = transformationSpec,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // 4b. Klausuren Option
+            item {
+                WearMenuButton(
+                    label = "Klausuren",
+                    iconRes = R.drawable.ic_assignment,
+                    onClick = onExamsClick,
                     transformationScope = this,
                     transformationSpec = transformationSpec,
                     modifier = Modifier.fillMaxWidth()

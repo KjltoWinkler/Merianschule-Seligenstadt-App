@@ -1,18 +1,16 @@
 package de.kjltowinkler.msapp.wear.presentation.screens
 
 import android.app.Activity
+import android.app.RemoteInput
 import android.content.Intent
-import android.speech.RecognizerIntent
+import android.view.inputmethod.EditorInfo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -23,10 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,21 +31,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.wear.input.RemoteInputIntentHelper
+import androidx.wear.input.wearableExtender
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.DatePicker
@@ -103,34 +95,74 @@ private enum class CreateTaskSubView {
     PICK_TIME
 }
 
+private const val REMOTE_INPUT_KEY_TITLE = "task_title_input"
+private const val REMOTE_INPUT_KEY_DESCRIPTION = "task_description_input"
+
+private fun createRemoteInputIntent(key: String, label: String): Intent {
+    val remoteInputs = listOf(
+        RemoteInput.Builder(key)
+            .setLabel(label)
+            .wearableExtender {
+                setEmojisAllowed(true)
+                setInputActionType(EditorInfo.IME_ACTION_DONE)
+            }
+            .build()
+    )
+    return RemoteInputIntentHelper.createActionRemoteInputIntent().also { intent ->
+        RemoteInputIntentHelper.putRemoteInputsExtra(intent, remoteInputs)
+    }
+}
+
 /**
- * Screen zum Erstellen einer neuen Aufgabe auf der Pixel Watch.
- * Unterstützt Titel, Details, Fach, Datum, Uhrzeit sowie „Bis zur nächsten Stunde“.
+ * Screen zum Erstellen oder Bearbeiten einer Aufgabe auf der Pixel Watch.
+ * Nutzt Wear OS RemoteInput (RemoteInputIntentHelper) für Titel & Details sowie
+ * Fach, Datum, Uhrzeit und „Bis zur nächsten Stunde“.
  */
 @Composable
 fun WearCreateTaskScreen(
     initialListId: String = "my_tasks",
+    editTaskId: String? = null,
     onTaskCreated: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusRequester = remember { FocusRequester() }
-    val detailsFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
         TimetableRepository.loadFromCache()
     }
 
+    val existingTask = remember(editTaskId) {
+        if (editTaskId.isNullOrBlank()) null
+        else TasksRepository.tasks.firstOrNull { it.id == editTaskId }
+    }
+    val isEditMode = existingTask != null
+
+    val initialParsedDate = remember(existingTask) {
+        existingTask?.dueDate?.let { parseWearTaskDate(it) }
+    }
+    val initialDueDateMode = remember(existingTask, initialParsedDate) {
+        when {
+            initialParsedDate == null -> WearDueDateOption.NONE
+            initialParsedDate == getTodayDate() -> WearDueDateOption.TODAY
+            initialParsedDate == getTodayDate().plusDays(1) -> WearDueDateOption.TOMORROW
+            else -> WearDueDateOption.CUSTOM
+        }
+    }
+    val initialTimePair = remember(existingTask) {
+        existingTask?.dueTime?.let { parseWearTaskTime(it) }
+    }
+
     var subView by remember { mutableStateOf(CreateTaskSubView.FORM) }
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var selectedSubject by remember { mutableStateOf("") }
-    var selectedDueDateMode by remember { mutableStateOf(WearDueDateOption.NONE) }
-    var customDate by remember { mutableStateOf<SimpleDate?>(null) }
-    var selectedHour by remember { mutableStateOf<Int?>(null) }
-    var selectedMinute by remember { mutableStateOf<Int?>(null) }
-    var isStarred by remember { mutableStateOf(false) }
-    var selectedListId by remember(initialListId) { mutableStateOf(initialListId) }
+    var title by remember(existingTask) { mutableStateOf(existingTask?.title ?: "") }
+    var description by remember(existingTask) { mutableStateOf(existingTask?.description ?: "") }
+    var selectedSubject by remember(existingTask) { mutableStateOf(existingTask?.subject ?: "") }
+    var selectedDueDateMode by remember(existingTask) { mutableStateOf(initialDueDateMode) }
+    var customDate by remember(existingTask) { mutableStateOf(initialParsedDate) }
+    var selectedHour by remember(existingTask) { mutableStateOf(initialTimePair?.first) }
+    var selectedMinute by remember(existingTask) { mutableStateOf(initialTimePair?.second) }
+    var isStarred by remember(existingTask) { mutableStateOf(existingTask?.isStarred == true) }
+    var selectedListId by remember(initialListId, existingTask) {
+        mutableStateOf(existingTask?.listId?.ifBlank { "my_tasks" } ?: initialListId)
+    }
     var isSaving by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
@@ -153,17 +185,31 @@ fun WearCreateTaskScreen(
     val lists = TasksRepository.privateLists
     val currentListTitle = lists.firstOrNull { it.id == selectedListId }?.title ?: "Meine Aufgaben"
 
-    val speechLauncher = rememberLauncherForActivityResult(
+    val titleInputLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val spokenText = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
+            val entered = result.data?.let { RemoteInput.getResultsFromIntent(it) }
+                ?.getCharSequence(REMOTE_INPUT_KEY_TITLE)
+                ?.toString()
                 ?.trim()
-            if (!spokenText.isNullOrBlank()) {
-                title = if (title.isBlank()) spokenText else "$title $spokenText"
+            if (entered != null) {
+                title = entered
                 statusMessage = null
+            }
+        }
+    }
+
+    val descriptionInputLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val entered = result.data?.let { RemoteInput.getResultsFromIntent(it) }
+                ?.getCharSequence(REMOTE_INPUT_KEY_DESCRIPTION)
+                ?.toString()
+                ?.trim()
+            if (entered != null) {
+                description = entered
             }
         }
     }
@@ -200,7 +246,6 @@ fun WearCreateTaskScreen(
         val trimmedTitle = title.trim()
         if (trimmedTitle.isBlank() || isSaving) return
 
-        keyboardController?.hide()
         isSaving = true
         statusMessage = null
 
@@ -219,19 +264,31 @@ fun WearCreateTaskScreen(
             ""
         }
 
-        val newTask = TaskItem(
-            id = getCurrentEpochMillis().toString(),
-            title = trimmedTitle,
-            description = description.trim(),
-            subject = selectedSubject,
-            dueDate = dueDateStr,
-            dueTime = dueTimeStr,
-            isStarred = isStarred,
-            isSchoolTask = false,
-            listId = selectedListId
-        )
-
-        TasksRepository.addTask(newTask)
+        if (existingTask != null) {
+            val updatedTask = existingTask.copy(
+                title = trimmedTitle,
+                description = description.trim(),
+                subject = selectedSubject,
+                dueDate = dueDateStr,
+                dueTime = dueTimeStr,
+                isStarred = isStarred,
+                listId = selectedListId
+            )
+            TasksRepository.updateTask(updatedTask)
+        } else {
+            val newTask = TaskItem(
+                id = getCurrentEpochMillis().toString(),
+                title = trimmedTitle,
+                description = description.trim(),
+                subject = selectedSubject,
+                dueDate = dueDateStr,
+                dueTime = dueTimeStr,
+                isStarred = isStarred,
+                isSchoolTask = false,
+                listId = selectedListId
+            )
+            TasksRepository.addTask(newTask)
+        }
 
         if (!BackendApiClient.isLoggedIn) {
             isSaving = false
@@ -248,6 +305,23 @@ fun WearCreateTaskScreen(
                 statusMessage = TasksRepository.lastSyncError
                     ?: "Backend-Sync fehlgeschlagen (lokal vorgemerkt)"
             }
+        }
+    }
+
+    fun deleteTask() {
+        val target = existingTask ?: return
+        if (isSaving) return
+        isSaving = true
+        TasksRepository.deleteTask(target.id)
+        if (!BackendApiClient.isLoggedIn) {
+            isSaving = false
+            onTaskCreated()
+            return
+        }
+        coroutineScope.launch {
+            TasksRepository.reloadAndSync()
+            isSaving = false
+            onTaskCreated()
         }
     }
 
@@ -331,13 +405,23 @@ fun WearCreateTaskScreen(
             }
 
             WearCreateTaskScreenContent(
+                isEditMode = isEditMode,
                 title = title,
-                onTitleChange = {
-                    title = it
-                    statusMessage = null
+                onEditTitleClick = {
+                    runCatching {
+                        titleInputLauncher.launch(
+                            createRemoteInputIntent(REMOTE_INPUT_KEY_TITLE, "Aufgabentitel")
+                        )
+                    }
                 },
                 description = description,
-                onDescriptionChange = { description = it },
+                onEditDescriptionClick = {
+                    runCatching {
+                        descriptionInputLauncher.launch(
+                            createRemoteInputIntent(REMOTE_INPUT_KEY_DESCRIPTION, "Beschreibung")
+                        )
+                    }
+                },
                 selectedSubject = selectedSubject,
                 onPickSubjectClick = { subView = CreateTaskSubView.PICK_SUBJECT },
                 selectedDueDate = selectedDueDateMode,
@@ -361,23 +445,8 @@ fun WearCreateTaskScreen(
                 },
                 isSaving = isSaving,
                 statusMessage = statusMessage,
-                focusRequester = focusRequester,
-                detailsFocusRequester = detailsFocusRequester,
-                onVoiceInputClick = {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(
-                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                        )
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Aufgabe einsprechen")
-                    }
-                    val launched = runCatching { speechLauncher.launch(intent) }.isSuccess
-                    if (!launched) {
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    }
-                },
-                onSaveClick = { saveTask() }
+                onSaveClick = { saveTask() },
+                onDeleteClick = if (isEditMode) ({ deleteTask() }) else null
             )
         }
     }
@@ -385,10 +454,11 @@ fun WearCreateTaskScreen(
 
 @Composable
 fun WearCreateTaskScreenContent(
+    isEditMode: Boolean = false,
     title: String,
-    onTitleChange: (String) -> Unit,
+    onEditTitleClick: () -> Unit,
     description: String,
-    onDescriptionChange: (String) -> Unit,
+    onEditDescriptionClick: () -> Unit,
     selectedSubject: String,
     onPickSubjectClick: () -> Unit,
     selectedDueDate: WearDueDateOption,
@@ -404,13 +474,12 @@ fun WearCreateTaskScreenContent(
     onCycleList: () -> Unit,
     isSaving: Boolean,
     statusMessage: String?,
-    focusRequester: FocusRequester = remember { FocusRequester() },
-    detailsFocusRequester: FocusRequester = remember { FocusRequester() },
-    onVoiceInputClick: () -> Unit,
-    onSaveClick: () -> Unit
+    onSaveClick: () -> Unit,
+    onDeleteClick: (() -> Unit)? = null
 ) {
     val scrollState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         scrollState = scrollState,
@@ -449,133 +518,89 @@ fun WearCreateTaskScreenContent(
                     modifier = Modifier.transformedHeight(this, transformationSpec)
                 ) {
                     Text(
-                        text = "Neue Aufgabe",
+                        text = if (isEditMode) "Aufgabe bearbeiten" else "Neue Aufgabe",
                         fontFamily = GoogleSansRounded,
                         fontWeight = FontWeight.Medium
                     )
                 }
             }
 
-            // Titel-Eingabe + Spracheingabe-Button
+            // Titel-Eingabe per Wear OS RemoteInput
             item(key = "title_input") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .border(
-                                width = 1.dp,
-                                color = if (title.isNotBlank()) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                                shape = RoundedCornerShape(24.dp)
-                            )
-                            .clickable { focusRequester.requestFocus() }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (title.isEmpty()) {
-                            Text(
-                                text = "Titel eingeben…",
-                                fontFamily = GoogleSansRounded,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = title,
-                            onValueChange = onTitleChange,
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                fontFamily = GoogleSansRounded,
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            keyboardActions = KeyboardActions(
-                                onNext = { detailsFocusRequester.requestFocus() }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
+                FilledTonalButton(
+                    onClick = onEditTitleClick,
+                    colors = if (title.isBlank()) {
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer)
-                            .clickable(onClick = onVoiceInputClick),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors()
+                    },
+                    icon = {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_mic),
-                            contentDescription = "Spracheingabe",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(22.dp)
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
                         )
-                    }
-                }
-            }
-
-            // Details / Beschreibung
-            item(key = "details_input") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                        .border(
-                            width = 1.dp,
-                            color = if (description.isNotBlank()) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                            },
-                            shape = RoundedCornerShape(20.dp)
-                        )
-                        .clickable { detailsFocusRequester.requestFocus() }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    if (description.isEmpty()) {
+                    },
+                    label = {
                         Text(
-                            text = "Details hinzufügen…",
+                            text = title.ifBlank { "Titel eingeben" },
                             fontFamily = GoogleSansRounded,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    BasicTextField(
-                        value = description,
-                        onValueChange = onDescriptionChange,
-                        maxLines = 3,
-                        textStyle = TextStyle(
+                    },
+                    secondaryLabel = {
+                        Text(
+                            text = if (title.isBlank()) "Tippen für Eingabe" else "Titel • Tippen zum Ändern",
                             fontFamily = GoogleSansRounded,
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(detailsFocusRequester)
-                    )
-                }
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                )
+            }
+
+            // Details / Beschreibung per Wear OS RemoteInput
+            item(key = "details_input") {
+                FilledTonalButton(
+                    onClick = onEditDescriptionClick,
+                    icon = {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_nav_event_note),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = description.ifBlank { "Details hinzufügen" },
+                            fontFamily = GoogleSansRounded,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    secondaryLabel = {
+                        Text(
+                            text = if (description.isBlank()) "Optional" else "Details • Tippen zum Ändern",
+                            fontFamily = GoogleSansRounded,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                )
             }
 
             // Fach auswählen
@@ -840,6 +865,39 @@ fun WearCreateTaskScreenContent(
                 }
             }
 
+            // Löschen-Button im Bearbeitungsmodus
+            if (onDeleteClick != null) {
+                item(key = "delete_task") {
+                    FilledTonalButton(
+                        onClick = { showDeleteConfirmDialog = true },
+                        enabled = !isSaving,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        icon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_delete),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "Aufgabe löschen",
+                                fontFamily = GoogleSansRounded,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        },
+                        transformation = SurfaceTransformation(transformationSpec),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .transformedHeight(this, transformationSpec)
+                    )
+                }
+            }
+
             // Fehler-/Statusmeldung
             if (!statusMessage.isNullOrBlank()) {
                 item(key = "status_message") {
@@ -859,6 +917,49 @@ fun WearCreateTaskScreenContent(
             }
         }
     }
+
+    if (onDeleteClick != null) {
+        AlertDialog(
+            visible = showDeleteConfirmDialog,
+            onDismissRequest = { showDeleteConfirmDialog = false },
+            icon = {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_delete),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(24.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Aufgabe löschen?",
+                    fontFamily = GoogleSansRounded,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
+            },
+            text = {
+                Text(
+                    text = "„${title.ifBlank { "Diese Aufgabe" }}“ wird dauerhaft entfernt.",
+                    fontFamily = GoogleSansRounded,
+                    textAlign = TextAlign.Center
+                )
+            },
+            confirmButton = {
+                AlertDialogDefaults.ConfirmButton(
+                    onClick = {
+                        showDeleteConfirmDialog = false
+                        onDeleteClick()
+                    }
+                )
+            },
+            dismissButton = {
+                AlertDialogDefaults.DismissButton(
+                    onClick = { showDeleteConfirmDialog = false }
+                )
+            }
+        )
+    }
 }
 
 @Composable
@@ -870,6 +971,7 @@ private fun WearSubjectPickerView(
 ) {
     val scrollState = rememberTransformingLazyColumnState()
     val transformationSpec = rememberTransformationSpec()
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
     ScreenScaffold(
         scrollState = scrollState,
@@ -957,6 +1059,39 @@ private fun WearSubjectPickerView(
     }
 }
 
+private fun parseWearTaskDate(raw: String): SimpleDate? {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return null
+    if (trimmed.equals("Heute", ignoreCase = true)) return getTodayDate()
+    if (trimmed.equals("Morgen", ignoreCase = true)) return getTodayDate().plusDays(1)
+
+    val isoMatch = Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""").find(trimmed)
+    if (isoMatch != null) {
+        val y = isoMatch.groupValues[1].toIntOrNull()
+        val m = isoMatch.groupValues[2].toIntOrNull()
+        val d = isoMatch.groupValues[3].toIntOrNull()
+        if (y != null && m != null && d != null) return SimpleDate(y, m, d)
+    }
+
+    val dotMatch = Regex("""(\d{1,2})\.(\d{1,2})\.(\d{4})""").find(trimmed)
+    if (dotMatch != null) {
+        val d = dotMatch.groupValues[1].toIntOrNull()
+        val m = dotMatch.groupValues[2].toIntOrNull()
+        val y = dotMatch.groupValues[3].toIntOrNull()
+        if (y != null && m != null && d != null) return SimpleDate(y, m, d)
+    }
+
+    return null
+}
+
+private fun parseWearTaskTime(raw: String): Pair<Int, Int>? {
+    val match = Regex("""(\d{1,2}):(\d{2})""").find(raw.trim()) ?: return null
+    val h = match.groupValues[1].toIntOrNull() ?: return null
+    val m = match.groupValues[2].toIntOrNull() ?: return null
+    if (h !in 0..23 || m !in 0..59) return null
+    return h to m
+}
+
 @WearPreviewDevices
 @WearPreviewFontScales
 @Composable
@@ -964,9 +1099,9 @@ fun WearCreateTaskScreenPreview() {
     WearAppTheme(useDynamicColors = false) {
         WearCreateTaskScreenContent(
             title = "Bio Protokoll abgeben",
-            onTitleChange = {},
+            onEditTitleClick = {},
             description = "Seite 42 Aufgaben 1-3",
-            onDescriptionChange = {},
+            onEditDescriptionClick = {},
             selectedSubject = "Biologie",
             onPickSubjectClick = {},
             selectedDueDate = WearDueDateOption.NEXT_LESSON,
@@ -982,7 +1117,6 @@ fun WearCreateTaskScreenPreview() {
             onCycleList = {},
             isSaving = false,
             statusMessage = null,
-            onVoiceInputClick = {},
             onSaveClick = {}
         )
     }

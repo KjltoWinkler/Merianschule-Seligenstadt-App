@@ -1048,4 +1048,37 @@ class SharedCommonTest {
         )
         assertNull(notFound)
     }
+
+    @Test
+    fun testExamsRepositoryCountdownAndGrade() {
+        val today = de.kjltowinkler.msapp.data.task.getTodayDate()
+        val tomorrowIso = today.plusDays(1).toIsoString()
+        val inThreeDaysIso = today.plusDays(3).toIsoString()
+        val yesterdayIso = today.minusDays(1).toIsoString()
+
+        assertEquals("Heute", de.kjltowinkler.msapp.data.exam.ExamsRepository.formatCountdownLabel(today.toIsoString()))
+        assertEquals("Morgen", de.kjltowinkler.msapp.data.exam.ExamsRepository.formatCountdownLabel(tomorrowIso))
+        assertEquals("in 3 Tagen", de.kjltowinkler.msapp.data.exam.ExamsRepository.formatCountdownLabel(inThreeDaysIso))
+        assertEquals("Gestern", de.kjltowinkler.msapp.data.exam.ExamsRepository.formatCountdownLabel(yesterdayIso))
+
+        de.kjltowinkler.msapp.data.exam.ExamsRepository.clearAndReset()
+        val created = de.kjltowinkler.msapp.data.exam.ExamsRepository.addExam(
+            subject = "Mathematik",
+            title = "2. Klassenarbeit",
+            description = "Quadratische Funktionen",
+            date = inThreeDaysIso,
+            time = "08:00",
+            room = "B204"
+        )
+        assertEquals(1, de.kjltowinkler.msapp.data.exam.ExamsRepository.getUpcomingExams().size)
+        assertEquals("Mathematik", created.subject)
+
+        de.kjltowinkler.msapp.data.exam.ExamsRepository.updateGrade(created.id, "2+")
+        val updated = de.kjltowinkler.msapp.data.exam.ExamsRepository.exams.firstOrNull { it.id == created.id }
+        assertNotNull(updated)
+        assertEquals("2+", updated.grade)
+
+        de.kjltowinkler.msapp.data.exam.ExamsRepository.deleteExam(created.id)
+        assertTrue(de.kjltowinkler.msapp.data.exam.ExamsRepository.exams.none { it.id == created.id })
+    }
 }

@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.compose.navigation)
     implementation(libs.wear.tooling.preview)
+    implementation(libs.wear.input)
     implementation("androidx.compose.material3:material3:1.4.0-alpha08")
 
     // Wear OS Tiles & ProtoLayout Material 3

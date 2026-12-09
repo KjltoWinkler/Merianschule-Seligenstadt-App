@@ -35,13 +35,16 @@ import de.kjltowinkler.msapp.wear.presentation.screens.OnboardingPromptScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.OpenOnPhoneScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.SuccessConfirmationScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearAccountsScreen
+import de.kjltowinkler.msapp.wear.presentation.screens.WearCreateExamScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearCreateTaskScreen
+import de.kjltowinkler.msapp.wear.presentation.screens.WearExamsScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearHomeScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearSettingsScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearSubstitutionScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearTasksScreen
 import de.kjltowinkler.msapp.wear.presentation.screens.WearTimetableScreen
 import de.kjltowinkler.msapp.wear.presentation.theme.WearAppTheme
+import de.kjltowinkler.msapp.wear.sync.WearSyncCoordinator
 import de.kjltowinkler.msapp.wear.tiles.TasksTileService
 import de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates
 import kotlinx.coroutines.delay
@@ -68,10 +71,9 @@ class MainActivity : ComponentActivity() {
         PlatformWearPairing.startListening()
         if (BackendApiClient.isLoggedIn) {
             currentScreenState.value = WearAppState.HOME
-            TasksRepository.startRealtimeSync()
+            WearSyncCoordinator.startRealtimeSync(applicationContext)
             lifecycleScope.launch {
-                SettingsRepository.syncWithServer()
-                TasksRepository.reloadAndSync()
+                WearSyncCoordinator.syncAll(applicationContext, forceRefresh = true)
             }
         } else {
             currentScreenState.value = WearAppState.PROMPT
@@ -85,6 +87,15 @@ class MainActivity : ComponentActivity() {
                     pendingRoute = pendingRoute.value,
                     onRouteConsumed = { pendingRoute.value = null }
                 )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (BackendApiClient.isLoggedIn) {
+            lifecycleScope.launch {
+                WearSyncCoordinator.syncIfStale(applicationContext)
             }
         }
     }
@@ -137,10 +148,9 @@ fun WearApp(
     LaunchedEffect(Unit) {
         PlatformWearPairing.incomingPairSession.collect { payload ->
             BackendApiClient.saveSession(payload.token, payload.user)
-            TasksRepository.startRealtimeSync()
-            launch { TasksRepository.reloadAndSync() }
+            WearSyncCoordinator.startRealtimeSync(context)
+            launch { WearSyncCoordinator.syncAll(context, forceRefresh = true) }
             PlatformWearPairing.sendPairAckToPhone()
-            requestAllTileUpdates(context)
             onStateChange(WearAppState.SUCCESS)
         }
     }
@@ -258,6 +268,9 @@ fun WearApp(
                                 onTasksClick = {
                                     navController.navigate("tasks")
                                 },
+                                onExamsClick = {
+                                    navController.navigate("exams")
+                                },
                                 onSettingsClick = {
                                     navController.navigate("settings")
                                 }
@@ -299,15 +312,50 @@ fun WearApp(
                                 onCreateTaskClick = { listId ->
                                     navController.navigate("create_task/$listId")
                                 },
+                                onEditTaskClick = { taskId ->
+                                    navController.navigate("edit_task/$taskId")
+                                },
                                 onLoginRequiredClick = {
                                     onStateChange(WearAppState.PROMPT)
                                 }
+                            )
+                        }
+                        composable("exams") {
+                            WearExamsScreen(
+                                onCreateExamClick = {
+                                    navController.navigate("create_exam")
+                                },
+                                onEditExamClick = { examId ->
+                                    navController.navigate("edit_exam/$examId")
+                                }
+                            )
+                        }
+                        composable("create_exam") {
+                            WearCreateExamScreen(
+                                examId = null,
+                                onDone = { navController.popBackStack() }
+                            )
+                        }
+                        composable("edit_exam/{examId}") { backStackEntry ->
+                            val examId = backStackEntry.arguments?.getString("examId")
+                            WearCreateExamScreen(
+                                examId = examId,
+                                onDone = { navController.popBackStack() }
                             )
                         }
                         composable("create_task/{listId}") { backStackEntry ->
                             val listId = backStackEntry.arguments?.getString("listId") ?: "my_tasks"
                             WearCreateTaskScreen(
                                 initialListId = listId,
+                                onTaskCreated = {
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+                        composable("edit_task/{taskId}") { backStackEntry ->
+                            val taskId = backStackEntry.arguments?.getString("taskId")
+                            WearCreateTaskScreen(
+                                editTaskId = taskId,
                                 onTaskCreated = {
                                     navController.popBackStack()
                                 }

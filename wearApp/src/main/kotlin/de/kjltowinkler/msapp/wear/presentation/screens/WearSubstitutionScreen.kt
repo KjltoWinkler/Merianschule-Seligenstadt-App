@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,11 +54,13 @@ import androidx.wear.compose.ui.tooling.preview.WearPreviewDevices
 import androidx.wear.compose.ui.tooling.preview.WearPreviewFontScales
 import de.kjltowinkler.msapp.data.substitution.SubstitutionEntry
 import de.kjltowinkler.msapp.data.substitution.SubstitutionRepository
+import de.kjltowinkler.msapp.data.substitution.SubstitutionSyncManager
 import de.kjltowinkler.msapp.data.task.getTodayDate
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
 import de.kjltowinkler.msapp.wear.R
 import de.kjltowinkler.msapp.wear.presentation.theme.GoogleSansRounded
 import de.kjltowinkler.msapp.wear.presentation.theme.WearAppTheme
+import de.kjltowinkler.msapp.wear.tiles.requestAllTileUpdates
 import kotlinx.coroutines.launch
 
 enum class WearSubstitutionTab(val label: String) {
@@ -75,6 +78,7 @@ enum class WearSubstitutionTab(val label: String) {
  */
 @Composable
 fun WearSubstitutionScreen() {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var entries by remember {
         mutableStateOf(SubstitutionRepository.getInitialOrCachedEntries())
@@ -83,9 +87,21 @@ fun WearSubstitutionScreen() {
     var isRefreshing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        val loaded = SubstitutionRepository.loadSubstitutions(forceRefresh = false)
-        if (loaded.isNotEmpty() || entries.isEmpty()) {
-            entries = loaded
+        isRefreshing = true
+        try {
+            val loaded = SubstitutionRepository.loadSubstitutions(forceRefresh = true)
+            if (loaded.isNotEmpty() || entries.isEmpty()) {
+                entries = loaded
+            }
+            requestAllTileUpdates(context)
+        } finally {
+            isRefreshing = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        SubstitutionSyncManager.changeEvents.collect {
+            entries = SubstitutionRepository.getInitialOrCachedEntries()
         }
     }
 

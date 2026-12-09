@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.kjltowinkler.msapp.data.backend.BackendApiClient
 import de.kjltowinkler.msapp.data.storage.PlatformStorage
+import de.kjltowinkler.msapp.data.sync.SyncTasksResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -161,6 +162,72 @@ object TasksRepository {
         }
     }
 
+    private fun applySyncResponse(
+        response: SyncTasksResponse,
+        syncedTasks: List<TaskItem>,
+        syncedLists: List<TaskList>,
+        sentDeletedTaskIds: List<String>,
+        sentDeletedListIds: List<String>
+    ) {
+        _pendingDeletedTaskIds.removeAll(sentDeletedTaskIds.toSet())
+        _pendingDeletedListIds.removeAll(sentDeletedListIds.toSet())
+        _dirtyTaskIds.removeAll(syncedTasks.map { it.id }.toSet())
+        _dirtyListIds.removeAll(syncedLists.map { it.id }.toSet())
+
+        val cleanServerTasks = response.tasks.filterNot { it.id.startsWith("sample_") }
+        val extraServerSampleIds = response.tasks.filter { it.id.startsWith("sample_") }.map { it.id }
+        if (extraServerSampleIds.isNotEmpty()) {
+            _pendingDeletedTaskIds.addAll(extraServerSampleIds)
+        }
+
+        // In-place Abgleich: lokal zwischenzeitlich gelöschte Aufgaben (_pendingDeletedTaskIds) niemals wiederherstellen
+        val serverIds = cleanServerTasks.map { it.id }.toSet()
+        _tasks.removeAll {
+            _pendingDeletedTaskIds.contains(it.id) ||
+                (!serverIds.contains(it.id) && !_dirtyTaskIds.contains(it.id)) ||
+                it.id.startsWith("sample_")
+        }
+        for (serverTask in cleanServerTasks) {
+            if (_pendingDeletedTaskIds.contains(serverTask.id)) continue
+            val index = _tasks.indexOfFirst { it.id == serverTask.id }
+            if (index != -1) {
+                val local = _tasks[index]
+                if (!_dirtyTaskIds.contains(local.id) || serverTask.updatedAt >= local.updatedAt) {
+                    if (local != serverTask) {
+                        _tasks[index] = serverTask
+                    }
+                }
+            } else {
+                _tasks.add(serverTask)
+            }
+        }
+
+        val serverListIds = response.lists.map { it.id }.toSet()
+        privateLists.removeAll {
+            _pendingDeletedListIds.contains(it.id) ||
+                (it.id != "my_tasks" && !serverListIds.contains(it.id) && !_dirtyListIds.contains(it.id))
+        }
+        for (serverList in response.lists) {
+            if (_pendingDeletedListIds.contains(serverList.id)) continue
+            val index = privateLists.indexOfFirst { it.id == serverList.id }
+            if (index != -1) {
+                if (privateLists[index] != serverList) {
+                    privateLists[index] = serverList
+                }
+            } else {
+                privateLists.add(serverList)
+            }
+        }
+        if (privateLists.none { it.id == "my_tasks" }) {
+            privateLists.add(0, TaskList(id = "my_tasks", title = "Meine Aufgaben"))
+        }
+        saveToCache()
+
+        if (_pendingDeletedTaskIds.isNotEmpty() || _pendingDeletedListIds.isNotEmpty()) {
+            hasPendingSync = true
+        }
+    }
+
     /**
      * Synchronisiert alle Aufgaben und Listen mit dem Ktor-Backend.
      */
@@ -188,50 +255,7 @@ object TasksRepository {
             if (result.isSuccess) {
                 val response = result.getOrNull()
                 if (response != null) {
-                    _pendingDeletedTaskIds.removeAll(delTasks.toSet())
-                    _pendingDeletedListIds.removeAll(delLists.toSet())
-                    _dirtyTaskIds.removeAll(currentTasks.map { it.id }.toSet())
-                    _dirtyListIds.removeAll(currentLists.map { it.id }.toSet())
-
-                    val cleanServerTasks = response.tasks.filterNot { it.id.startsWith("sample_") }
-                    val extraServerSampleIds = response.tasks.filter { it.id.startsWith("sample_") }.map { it.id }
-                    if (extraServerSampleIds.isNotEmpty()) {
-                        _pendingDeletedTaskIds.addAll(extraServerSampleIds)
-                    }
-
-                    // In-place Abgleich, damit kein Flackern oder Statusverlust in Compose entsteht
-                    val serverIds = cleanServerTasks.map { it.id }.toSet()
-                    _tasks.removeAll { (!serverIds.contains(it.id) && !_dirtyTaskIds.contains(it.id)) || it.id.startsWith("sample_") }
-                    for (serverTask in cleanServerTasks) {
-                        val index = _tasks.indexOfFirst { it.id == serverTask.id }
-                        if (index != -1) {
-                            val local = _tasks[index]
-                            if (!_dirtyTaskIds.contains(local.id) || serverTask.updatedAt >= local.updatedAt) {
-                                if (local != serverTask) {
-                                    _tasks[index] = serverTask
-                                }
-                            }
-                        } else {
-                            _tasks.add(serverTask)
-                        }
-                    }
-
-                    val serverListIds = response.lists.map { it.id }.toSet()
-                    privateLists.removeAll { it.id != "my_tasks" && !serverListIds.contains(it.id) && !_dirtyListIds.contains(it.id) }
-                    for (serverList in response.lists) {
-                        val index = privateLists.indexOfFirst { it.id == serverList.id }
-                        if (index != -1) {
-                            if (privateLists[index] != serverList) {
-                                privateLists[index] = serverList
-                            }
-                        } else {
-                            privateLists.add(serverList)
-                        }
-                    }
-                    if (privateLists.none { it.id == "my_tasks" }) {
-                        privateLists.add(0, TaskList(id = "my_tasks", title = "Meine Aufgaben"))
-                    }
-                    saveToCache()
+                    applySyncResponse(response, currentTasks, currentLists, delTasks, delLists)
                     true
                 } else false
             } else {
@@ -281,49 +305,7 @@ object TasksRepository {
                 if (result.isSuccess) {
                     val response = result.getOrNull()
                     if (response != null) {
-                        _pendingDeletedTaskIds.removeAll(delTasks.toSet())
-                        _pendingDeletedListIds.removeAll(delLists.toSet())
-                        _dirtyTaskIds.removeAll(currentTasks.map { it.id }.toSet())
-                        _dirtyListIds.removeAll(currentLists.map { it.id }.toSet())
-
-                        val cleanServerTasks = response.tasks.filterNot { it.id.startsWith("sample_") }
-                        val extraServerSampleIds = response.tasks.filter { it.id.startsWith("sample_") }.map { it.id }
-                        if (extraServerSampleIds.isNotEmpty()) {
-                            _pendingDeletedTaskIds.addAll(extraServerSampleIds)
-                        }
-
-                        val serverIds = cleanServerTasks.map { it.id }.toSet()
-                        _tasks.removeAll { (!serverIds.contains(it.id) && !_dirtyTaskIds.contains(it.id)) || it.id.startsWith("sample_") }
-                        for (serverTask in cleanServerTasks) {
-                            val index = _tasks.indexOfFirst { it.id == serverTask.id }
-                            if (index != -1) {
-                                val local = _tasks[index]
-                                if (!_dirtyTaskIds.contains(local.id) || serverTask.updatedAt >= local.updatedAt) {
-                                    if (local != serverTask) {
-                                        _tasks[index] = serverTask
-                                    }
-                                }
-                            } else {
-                                _tasks.add(serverTask)
-                            }
-                        }
-
-                        val serverListIds = response.lists.map { it.id }.toSet()
-                        privateLists.removeAll { it.id != "my_tasks" && !serverListIds.contains(it.id) && !_dirtyListIds.contains(it.id) }
-                        for (serverList in response.lists) {
-                            val index = privateLists.indexOfFirst { it.id == serverList.id }
-                            if (index != -1) {
-                                if (privateLists[index] != serverList) {
-                                    privateLists[index] = serverList
-                                }
-                            } else {
-                                privateLists.add(serverList)
-                            }
-                        }
-                        if (privateLists.none { it.id == "my_tasks" }) {
-                            privateLists.add(0, TaskList(id = "my_tasks", title = "Meine Aufgaben"))
-                        }
-                        saveToCache()
+                        applySyncResponse(response, currentTasks, currentLists, delTasks, delLists)
                         true
                     } else false
                 } else {
