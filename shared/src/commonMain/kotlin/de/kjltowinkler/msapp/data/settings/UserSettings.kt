@@ -21,5 +21,6 @@ data class UserSettings(
     val examReminderEnabled: Boolean = true,
     val examReminderDaysBefore: Int = 3,
     val schoolWayEnabled: Boolean = true,
-    val schoolWay: SchoolWayConfig = SchoolWayConfig()
+    val schoolWay: SchoolWayConfig = SchoolWayConfig(),
+    val coursesSetupCompleted: Boolean = false
 )

@@ -12,8 +12,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,10 +31,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.kjltowinkler.msapp.data.substitution.SubstitutionEntry
+import de.kjltowinkler.msapp.data.timetable.TimetableRepository
 import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
 import de.kjltowinkler.msapp.ui.components.handCursor
 import kotlinx.coroutines.delay
 import merianschuleseligenstadtapp.shared.generated.resources.Res
+import merianschuleseligenstadtapp.shared.generated.resources.ic_nav_event_note
 import merianschuleseligenstadtapp.shared.generated.resources.ic_star_filled
 import merianschuleseligenstadtapp.shared.generated.resources.ic_star_outline
 import org.jetbrains.compose.resources.painterResource
@@ -44,7 +48,8 @@ fun SubstitutionItemCard(
     onClick: () -> Unit = {},
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp),
     modifier: Modifier = Modifier,
-    isHighlighted: Boolean = false
+    isHighlighted: Boolean = false,
+    showBottomDivider: Boolean = false
 ) {
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
 
@@ -83,109 +88,164 @@ fun SubstitutionItemCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp)
-        ) {
-            // Zeile 1: Kopfzeile (Stunde - Fach - Klasse) & Zeit/Neu-Indikator
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                // z.B. "3. Std - Mathematik - 9aR"
-                val headerTitle = buildString {
-                    append(entry.period)
-                    if (entry.subject.isNotBlank()) append(" - ${entry.subject}")
-                    if (entry.className.isNotBlank()) append(" - ${entry.className}")
-                }
-                Text(
-                    text = headerTitle,
-                    fontFamily = getQuicksandFontFamily(),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SubstitutionEntryBlock(
+                entry = entry,
+                onToggleMark = onToggleMark
+            )
+            if (showBottomDivider) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                    thickness = 1.dp
                 )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Zeit & Neu-Indikator
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = entry.time,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (entry.isNew) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    if (entry.isNew) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(10.dp))
+@Composable
+private fun SubstitutionEntryBlock(
+    entry: SubstitutionEntry,
+    onToggleMark: (SubstitutionEntry) -> Unit
+) {
+    val primaryTextColor = MaterialTheme.colorScheme.onSurface
+    val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val accentColor = MaterialTheme.colorScheme.primary
 
-            // Zeile 2: Details (z.B. "Hr. Müller statt Fr. Schmidt")
-            val formattedDetails = de.kjltowinkler.msapp.data.timetable.TimetableRepository.formatDetailsWithTeacherNames(entry.details)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 18.dp)
+    ) {
+        // Zeile 1: Kopfzeile (Stunde - Fach - Klasse) & Status-Badge
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            val headerTitle = buildString {
+                append(entry.period)
+                if (entry.subject.isNotBlank()) append(" - ${entry.subject}")
+                if (entry.className.isNotBlank()) append(" - ${entry.className}")
+            }
             Text(
-                text = formattedDetails,
-                fontSize = 15.sp,
+                text = headerTitle,
+                fontFamily = getQuicksandFontFamily(),
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = primaryTextColor,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            // Zeile 3: Raum / Info links & Stern-Button rechts
+            // Status-Badge (Typ des Eintrags, wie im Stundenplan) & Neu-Indikator
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = entry.roomInfo,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                val badgeLabel = entry.type.ifBlank { entry.time }
+                if (badgeLabel.isNotBlank()) {
+                    val isCancellation = entry.type.equals("Entfall", ignoreCase = true)
+                    val badgeBg = if (isCancellation) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.90f)
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+                    }
+                    val badgeTint = if (isCancellation) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = badgeBg
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_nav_event_note),
+                                contentDescription = badgeLabel,
+                                tint = badgeTint,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = badgeLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeTint
+                            )
+                        }
+                    }
+                }
 
-                // Stern Markierungs-Button
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .handCursor()
-                        .clickable { onToggleMark(entry) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (entry.isMarked) Res.drawable.ic_star_filled else Res.drawable.ic_star_outline
-                        ),
-                        contentDescription = if (entry.isMarked) "Eintrag entmarkieren" else "Eintrag markieren",
-                        tint = if (entry.isMarked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                if (entry.isNew) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
                     )
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Zeile 2: Details (z.B. "Hr. Müller statt Fr. Schmidt")
+        val formattedDetails = TimetableRepository.formatDetailsWithTeacherNames(entry.details)
+        Text(
+            text = formattedDetails,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Normal,
+            color = primaryTextColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Zeile 3: Raum / Info links & Stern-Button rechts
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = entry.roomInfo,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal,
+                color = secondaryTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            // Stern Markierungs-Button
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .handCursor()
+                    .clickable { onToggleMark(entry) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (entry.isMarked) Res.drawable.ic_star_filled else Res.drawable.ic_star_outline
+                    ),
+                    contentDescription = if (entry.isMarked) "Eintrag entmarkieren" else "Eintrag markieren",
+                    tint = if (entry.isMarked) accentColor else secondaryTextColor,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }

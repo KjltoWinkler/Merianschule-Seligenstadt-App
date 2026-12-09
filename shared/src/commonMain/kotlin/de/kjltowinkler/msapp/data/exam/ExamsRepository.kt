@@ -145,12 +145,18 @@ object ExamsRepository {
 
     fun getUpcomingExams(): List<ExamItem> {
         val todayIso = getTodayDate().toIsoString()
-        return _exams.filter { it.date.isBlank() || it.date >= todayIso }
+        return _exams.filter {
+            (it.date.isBlank() || it.date >= todayIso) &&
+                de.kjltowinkler.msapp.data.courses.CourseRepository.isExamRelevant(it)
+        }
     }
 
     fun getPastExams(): List<ExamItem> {
         val todayIso = getTodayDate().toIsoString()
-        return _exams.filter { it.date.isNotBlank() && it.date < todayIso }
+        return _exams.filter {
+            it.date.isNotBlank() && it.date < todayIso &&
+                de.kjltowinkler.msapp.data.courses.CourseRepository.isExamRelevant(it)
+        }
     }
 
     fun canManageClassExams(): Boolean {
@@ -290,26 +296,21 @@ object ExamsRepository {
 
     fun archiveExam(examId: String, archived: Boolean = true) {
         val existing = _exams.find { it.id == examId } ?: return
+        if (existing.isClassExam || existing.id.startsWith("school_exam_")) return
         if (existing.isArchived == archived) return
         updateExam(existing.copy(isArchived = archived))
     }
 
     fun deleteExam(examId: String) {
         val existing = _exams.firstOrNull { it.id == examId }
+        if (existing?.isClassExam == true || existing?.id?.startsWith("school_exam_") == true) {
+            return
+        }
         _exams.removeAll { it.id == examId }
         _dirtyExamIds.remove(examId)
         _pendingDeletedExamIds.add(examId)
         saveToCache()
-
-        if (existing?.isClassExam == true && canManageClassExams()) {
-            repositoryScope.launch {
-                BackendApiClient.deleteClassExam(examId)
-                _pendingDeletedExamIds.remove(examId)
-                saveToCache()
-            }
-        } else {
-            triggerBackgroundSync()
-        }
+        triggerBackgroundSync()
     }
 
     private fun triggerBackgroundSync(debounceMs: Long = 350L) {
@@ -388,6 +389,7 @@ object ExamsRepository {
 
             var changed = false
             for (exam in _exams) {
+                if (!de.kjltowinkler.msapp.data.courses.CourseRepository.isExamRelevant(exam)) continue
                 if (exam.date.isBlank()) continue
                 val days = daysUntilExam(exam.date) ?: continue
                 if (days in 0..settings.examReminderDaysBefore) {

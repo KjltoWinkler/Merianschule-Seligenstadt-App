@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +61,7 @@ import org.jetbrains.compose.resources.painterResource
  * 1. Material 3 Top Search Bar nach AOSP `SimpleSearchBarSample` (mit `rememberSearchBarState()`,
  *    `rememberTextFieldState()`, Suchergebnissen und Profil-Avatar).
  * 2. Material 3 Expressive `ShortNavigationBar` nach AOSP `ShortNavigationBarSample`
- *    mit Reitern: Startseite, Stundenpl., Vertretugspl., Aufgaben.
+ *    mit Reitern: Startseite, Stundenpl., Vertretungspl., Aufgaben.
  * 3. Platzhalterbereich für den Hauptinhalt des gewählten Tabs.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -215,7 +216,7 @@ fun MobileHomeScreen(
     val navItems = listOf(
         "Startseite" to (Res.drawable.ic_nav_home_filled to Res.drawable.ic_nav_home_outlined),
         "Stundenpl." to (Res.drawable.ic_nav_schedule to Res.drawable.ic_nav_schedule),
-        "Vertretugspl." to (Res.drawable.ic_nav_event_note to Res.drawable.ic_nav_event_note),
+        "Vertretungspl." to (Res.drawable.ic_nav_event_note to Res.drawable.ic_nav_event_note),
         "Aufgaben" to (Res.drawable.ic_nav_checklist_rtl to Res.drawable.ic_nav_checklist_rtl),
         "Klausuren" to (Res.drawable.ic_assignment_filled to Res.drawable.ic_assignment)
     )
@@ -326,6 +327,8 @@ fun MobileHomeScreen(
     var showNewTaskBottomSheet by remember { mutableStateOf(false) }
     var showExamEditorBottomSheet by remember { mutableStateOf(false) }
     var examEditorTarget by remember { mutableStateOf<de.kjltowinkler.msapp.data.exam.ExamItem?>(null) }
+    var examCelebrationEvent by remember { mutableStateOf<de.kjltowinkler.msapp.ui.exams.ExamCelebrationEvent?>(null) }
+    var examCelebrationCounter by remember { mutableLongStateOf(1L) }
     var isNewTaskStarred by remember { mutableStateOf(false) }
     var newTaskTargetListId by remember { mutableStateOf("my_tasks") }
     var isNewTaskSchoolTask by remember { mutableStateOf(false) }
@@ -394,8 +397,11 @@ fun MobileHomeScreen(
                                 text = label,
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontSize = 11.sp,
+                                    lineHeight = 13.sp,
+                                    letterSpacing = 0.2.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     fontSynthesis = androidx.compose.ui.text.font.FontSynthesis.None
                                 )
@@ -516,10 +522,12 @@ fun MobileHomeScreen(
                                     label = "startseite_skeleton_transition"
                                 ) { isSkeleton ->
                                     if (isSkeleton) {
-                                        StartseiteSkeletonScreen(
-                                            showSchoolWayCard = schoolWayEnabled,
-                                            useMaterialYou = useMaterialYou
-                                        )
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            de.kjltowinkler.msapp.ui.components.AppLoadingIndicator()
+                                        }
                                     } else {
                                         Column(
                                             modifier = Modifier
@@ -960,6 +968,12 @@ fun MobileHomeScreen(
                             snackbarHostState.currentSnackbarData?.dismiss()
                             snackbarHostState.showSnackbar("Klausurtermin gelöscht", duration = SnackbarDuration.Short)
                         }
+                    },
+                    onGradeCommitted = { enteredGrade ->
+                        examCelebrationEvent = de.kjltowinkler.msapp.ui.exams.buildGradeCelebrationEvent(
+                            enteredGrade,
+                            examCelebrationCounter++
+                        )
                     }
                 )
             } else {
@@ -979,6 +993,11 @@ fun MobileHomeScreen(
                 )
             }
         }
+
+        de.kjltowinkler.msapp.ui.exams.ExamCelebrationOverlay(
+            event = examCelebrationEvent,
+            onFinished = { examCelebrationEvent = null }
+        )
 
         if (showNewListScreen) {
             de.kjltowinkler.msapp.ui.tasks.NewListScreen(

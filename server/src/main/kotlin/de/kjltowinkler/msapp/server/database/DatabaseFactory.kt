@@ -226,11 +226,52 @@ object DatabaseFactory {
                         name TEXT NOT NULL DEFAULT '',
                         room TEXT NOT NULL DEFAULT '',
                         is_custom INTEGER NOT NULL DEFAULT 0,
+                        target_classes_json TEXT NOT NULL DEFAULT '[]',
+                        category TEXT NOT NULL DEFAULT '',
+                        week_parity TEXT NOT NULL DEFAULT 'ALL',
+                        group_label TEXT NOT NULL DEFAULT '',
+                        schedules_json TEXT NOT NULL DEFAULT '[]',
+                        catalog_course_id TEXT NOT NULL DEFAULT '',
                         updated_at INTEGER NOT NULL,
                         PRIMARY KEY (id, user_id),
                         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
                     );
                 """.trimIndent())
+
+                listOf(
+                    "ALTER TABLE user_courses ADD COLUMN target_classes_json TEXT NOT NULL DEFAULT '[]';",
+                    "ALTER TABLE user_courses ADD COLUMN category TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE user_courses ADD COLUMN week_parity TEXT NOT NULL DEFAULT 'ALL';",
+                    "ALTER TABLE user_courses ADD COLUMN group_label TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE user_courses ADD COLUMN schedules_json TEXT NOT NULL DEFAULT '[]';",
+                    "ALTER TABLE user_courses ADD COLUMN catalog_course_id TEXT NOT NULL DEFAULT '';"
+                ).forEach { alterSql ->
+                    try { stmt.execute(alterSql) } catch (_: Exception) {}
+                }
+
+                stmt.execute("""
+                    CREATE TABLE IF NOT EXISTS school_courses (
+                        id TEXT PRIMARY KEY,
+                        subject TEXT NOT NULL,
+                        name TEXT NOT NULL DEFAULT '',
+                        category TEXT NOT NULL DEFAULT 'WPU',
+                        teacher TEXT NOT NULL DEFAULT '',
+                        room TEXT NOT NULL DEFAULT '',
+                        target_classes_json TEXT NOT NULL DEFAULT '[]',
+                        week_parity TEXT NOT NULL DEFAULT 'ALL',
+                        group_label TEXT NOT NULL DEFAULT '',
+                        schedules_json TEXT NOT NULL DEFAULT '[]',
+                        description TEXT NOT NULL DEFAULT '',
+                        updated_at INTEGER NOT NULL
+                    );
+                """.trimIndent())
+
+                listOf(
+                    "ALTER TABLE school_exams ADD COLUMN target_course_id TEXT NOT NULL DEFAULT '';",
+                    "ALTER TABLE school_exams ADD COLUMN target_course_name TEXT NOT NULL DEFAULT '';"
+                ).forEach { alterSql ->
+                    try { stmt.execute(alterSql) } catch (_: Exception) {}
+                }
 
                 stmt.execute("""
                     CREATE TABLE IF NOT EXISTS server_metadata (

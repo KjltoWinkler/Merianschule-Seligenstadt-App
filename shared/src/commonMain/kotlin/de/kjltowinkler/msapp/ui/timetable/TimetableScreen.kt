@@ -306,6 +306,28 @@ fun TimetableScreen(
                         }
                     } else {
                         val listState = listStates.getOrElse(page) { rememberLazyListState() }
+                        val lessonGroups = remember(lessons) {
+                            buildList<List<TimetableLesson>> {
+                                var i = 0
+                                while (i < lessons.size) {
+                                    val current = lessons[i]
+                                    val next = lessons.getOrNull(i + 1)
+                                    val isDoubleLesson = next != null &&
+                                        next.periodNumber == current.periodNumber + 1 &&
+                                        TimetableRepository.resolveSubjectName(current.subject)
+                                            .equals(TimetableRepository.resolveSubjectName(next.subject), ignoreCase = true) &&
+                                        current.teacherCode.equals(next.teacherCode, ignoreCase = true) &&
+                                        current.breakLabel?.contains("20") != true
+                                    if (isDoubleLesson && next != null) {
+                                        add(listOf(current, next))
+                                        i += 2
+                                    } else {
+                                        add(listOf(current))
+                                        i += 1
+                                    }
+                                }
+                            }
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
@@ -315,35 +337,66 @@ fun TimetableScreen(
                             contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp)
                         ) {
                             itemsIndexed(
-                                items = lessons,
-                                key = { _, lesson -> lesson.id }
-                            ) { index, lesson ->
-                                val matchingSubstitution = remember(lesson, substitutions, day) {
-                                    TimetableRepository.findMatchingSubstitution(day, lesson, substitutions)
-                                }
-                                // Karte für die Unterrichtsstunde
-                                TimetableLessonCard(
-                                    lesson = lesson,
-                                    teacherLinkColor = teacherLinkColor,
-                                    matchingSubstitution = matchingSubstitution,
-                                    onCardClick = { selectedLessonForDetail = lesson },
-                                    onTeacherClick = { code ->
-                                        selectedTeacherInfo = TimetableRepository.getTeacherInfo(code)
-                                    },
-                                    onSubstitutionClick = { entry ->
-                                        if (onNavigateToSubstitution != null) {
-                                            onNavigateToSubstitution(entry)
-                                        } else {
-                                            de.kjltowinkler.msapp.util.NavigationEvents.emit("substitution", entry.id)
-                                        }
+                                items = lessonGroups,
+                                key = { _, group -> group.first().id }
+                            ) { groupIndex, group ->
+                                val lastLessonInGroup = group.last()
+                                if (group.size == 2) {
+                                    val firstLesson = group[0]
+                                    val secondLesson = group[1]
+                                    val firstSub = remember(firstLesson, substitutions, day) {
+                                        TimetableRepository.findMatchingSubstitution(day, firstLesson, substitutions)
                                     }
-                                )
+                                    val secondSub = remember(secondLesson, substitutions, day) {
+                                        TimetableRepository.findMatchingSubstitution(day, secondLesson, substitutions)
+                                    }
+                                    TimetableDoubleLessonCard(
+                                        firstLesson = firstLesson,
+                                        secondLesson = secondLesson,
+                                        teacherLinkColor = teacherLinkColor,
+                                        dividerColor = dividerColor,
+                                        firstSubstitution = firstSub,
+                                        secondSubstitution = secondSub,
+                                        onLessonClick = { selectedLessonForDetail = it },
+                                        onTeacherClick = { code ->
+                                            selectedTeacherInfo = TimetableRepository.getTeacherInfo(code)
+                                        },
+                                        onSubstitutionClick = { entry ->
+                                            if (onNavigateToSubstitution != null) {
+                                                onNavigateToSubstitution(entry)
+                                            } else {
+                                                de.kjltowinkler.msapp.util.NavigationEvents.emit("substitution", entry.id)
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    val lesson = group.first()
+                                    val matchingSubstitution = remember(lesson, substitutions, day) {
+                                        TimetableRepository.findMatchingSubstitution(day, lesson, substitutions)
+                                    }
+                                    TimetableLessonCard(
+                                        lesson = lesson,
+                                        teacherLinkColor = teacherLinkColor,
+                                        matchingSubstitution = matchingSubstitution,
+                                        onCardClick = { selectedLessonForDetail = lesson },
+                                        onTeacherClick = { code ->
+                                            selectedTeacherInfo = TimetableRepository.getTeacherInfo(code)
+                                        },
+                                        onSubstitutionClick = { entry ->
+                                            if (onNavigateToSubstitution != null) {
+                                                onNavigateToSubstitution(entry)
+                                            } else {
+                                                de.kjltowinkler.msapp.util.NavigationEvents.emit("substitution", entry.id)
+                                            }
+                                        }
+                                    )
+                                }
 
-                                // Trenner / Wechselpause zur nächsten Stunde (nur zwischen zwei Stunden, nie nach der letzten Stunde)
-                                if (index < lessons.lastIndex) {
-                                    if (!lesson.breakLabel.isNullOrBlank()) {
+                                // Trenner / Wechselpause zur nächsten Stunde (nur zwischen zwei Gruppen, nie nach der letzten Stunde)
+                                if (groupIndex < lessonGroups.lastIndex) {
+                                    if (!lastLessonInGroup.breakLabel.isNullOrBlank()) {
                                         TimetableBreakDivider(
-                                            breakLabel = lesson.breakLabel,
+                                            breakLabel = lastLessonInGroup.breakLabel,
                                             dividerColor = dividerColor,
                                             modifier = Modifier.padding(vertical = 12.dp)
                                         )
@@ -407,7 +460,7 @@ fun TimetableLessonCard(
     matchingSubstitution: de.kjltowinkler.msapp.data.substitution.SubstitutionEntry? = null,
     onSubstitutionClick: ((de.kjltowinkler.msapp.data.substitution.SubstitutionEntry) -> Unit)? = null
 ) {
-    val isCancellation = matchingSubstitution?.type?.equals("Entfall", ignoreCase = true) == true
+    val resolvedSubject = remember(lesson.subject) { TimetableRepository.resolveSubjectName(lesson.subject) }
 
     Card(
         modifier = modifier
@@ -421,153 +474,242 @@ fun TimetableLessonCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp)
-        ) {
-            // Kopfzeile: "1. Stunde · 07:40 - 08:25" & ggf. Vertretungsplan-Badge
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        TimetableLessonBlock(
+            lesson = lesson,
+            resolvedSubject = resolvedSubject,
+            teacherLinkColor = teacherLinkColor,
+            matchingSubstitution = matchingSubstitution,
+            onTeacherClick = onTeacherClick,
+            onSubstitutionClick = onSubstitutionClick
+        )
+    }
+}
+
+@Composable
+fun TimetableDoubleLessonCard(
+    firstLesson: TimetableLesson,
+    secondLesson: TimetableLesson,
+    teacherLinkColor: Color,
+    dividerColor: Color,
+    onLessonClick: (TimetableLesson) -> Unit,
+    onTeacherClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    firstSubstitution: de.kjltowinkler.msapp.data.substitution.SubstitutionEntry? = null,
+    secondSubstitution: de.kjltowinkler.msapp.data.substitution.SubstitutionEntry? = null,
+    onSubstitutionClick: ((de.kjltowinkler.msapp.data.substitution.SubstitutionEntry) -> Unit)? = null
+) {
+    val resolvedSubject = remember(firstLesson.subject) { TimetableRepository.resolveSubjectName(firstLesson.subject) }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = de.kjltowinkler.msapp.theme.screenCardContainerColor()
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .handCursor()
+                    .clickable { onLessonClick(firstLesson) }
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    Text(
-                        text = "${lesson.periodNumber}. Stunde",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 15.sp
-                        )
-                    )
-                    Text(
-                        text = "·",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp
-                        )
-                    )
-                    Text(
-                        text = lesson.timeRange,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp
-                        )
-                    )
-                }
-
-                if (matchingSubstitution != null) {
-                    val badgeBg = if (isCancellation) {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                    }
-                    val badgeTint = if (isCancellation) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = badgeBg,
-                        modifier = Modifier
-                            .handCursor()
-                            .clickable {
-                                onSubstitutionClick?.invoke(matchingSubstitution)
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_nav_event_note),
-                                contentDescription = "Im Vertretungsplan anzeigen: ${matchingSubstitution.type}",
-                                tint = badgeTint,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = matchingSubstitution.type,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = badgeTint
-                            )
-                        }
-                    }
-                }
+                TimetableLessonBlock(
+                    lesson = firstLesson,
+                    resolvedSubject = resolvedSubject,
+                    teacherLinkColor = teacherLinkColor,
+                    matchingSubstitution = firstSubstitution,
+                    onTeacherClick = onTeacherClick,
+                    onSubstitutionClick = onSubstitutionClick
+                )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Fachname: "Deutsch", "Mathematik", ...
-            Text(
-                text = TimetableRepository.resolveSubjectName(lesson.subject),
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.Normal,
-                    color = if (isCancellation) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    fontSize = 22.sp,
-                    textDecoration = if (isCancellation) TextDecoration.LineThrough else TextDecoration.None
-                )
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                color = dividerColor,
+                thickness = 1.dp
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Fußzeile: Ort & Lehrer (nicht bold)
-            Row(
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .handCursor()
+                    .clickable { onLessonClick(secondLesson) }
             ) {
-                // Raum-Pin Icon & Name
-                Icon(
-                    painter = painterResource(Res.drawable.ic_location_on),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
+                TimetableLessonBlock(
+                    lesson = secondLesson,
+                    resolvedSubject = resolvedSubject,
+                    teacherLinkColor = teacherLinkColor,
+                    matchingSubstitution = secondSubstitution,
+                    onTeacherClick = onTeacherClick,
+                    onSubstitutionClick = onSubstitutionClick
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimetableLessonBlock(
+    lesson: TimetableLesson,
+    resolvedSubject: String,
+    teacherLinkColor: Color,
+    matchingSubstitution: de.kjltowinkler.msapp.data.substitution.SubstitutionEntry?,
+    onTeacherClick: (String) -> Unit,
+    onSubstitutionClick: ((de.kjltowinkler.msapp.data.substitution.SubstitutionEntry) -> Unit)?
+) {
+    val isCancellation = matchingSubstitution?.type?.equals("Entfall", ignoreCase = true) == true
+    val primaryTextColor = MaterialTheme.colorScheme.onSurface
+    val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val effectiveErrorColor = MaterialTheme.colorScheme.error
+    val effectiveTeacherLinkColor = teacherLinkColor
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 18.dp)
+    ) {
+        // Kopfzeile: "1. Stunde · 07:40 - 08:25" & ggf. Vertretungsplan-Badge
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
                 Text(
-                    text = lesson.room,
+                    text = "${lesson.periodNumber}. Stunde",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = primaryTextColor,
+                        fontSize = 15.sp
+                    )
+                )
+                Text(
+                    text = "·",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = secondaryTextColor,
                         fontSize = 14.sp
                     )
                 )
-
-                // Trennpunkt
                 Text(
-                    text = "  ·  ",
+                    text = lesson.timeRange,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = secondaryTextColor,
                         fontSize = 14.sp
                     )
                 )
+            }
 
-                // Unterstrichenes Lehrer-Kürzel mit dynamischer Link-Farbe (nicht bold)
-                Text(
-                    text = "Lehrer: ${lesson.teacherCode}",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = teacherLinkColor,
-                        textDecoration = TextDecoration.Underline,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 14.sp
-                    ),
+            if (matchingSubstitution != null) {
+                val badgeBg = if (isCancellation) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                }
+                val badgeTint = if (isCancellation) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = badgeBg,
                     modifier = Modifier
                         .handCursor()
                         .clickable {
-                            onTeacherClick(lesson.teacherCode)
+                            onSubstitutionClick?.invoke(matchingSubstitution)
                         }
-                )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_nav_event_note),
+                            contentDescription = "Im Vertretungsplan anzeigen: ${matchingSubstitution.type}",
+                            tint = badgeTint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = matchingSubstitution.type,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeTint
+                        )
+                    }
+                }
             }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Fachname: "Deutsch", "Mathematik", ...
+        Text(
+            text = resolvedSubject,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.Normal,
+                color = if (isCancellation) effectiveErrorColor else primaryTextColor,
+                fontSize = 22.sp,
+                textDecoration = if (isCancellation) TextDecoration.LineThrough else TextDecoration.None
+            )
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Fußzeile: Ort & Lehrer (nicht bold)
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_location_on),
+                contentDescription = null,
+                tint = secondaryTextColor,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = lesson.room,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Normal,
+                    color = secondaryTextColor,
+                    fontSize = 14.sp
+                )
+            )
+
+            Text(
+                text = "  ·  ",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Normal,
+                    color = secondaryTextColor,
+                    fontSize = 14.sp
+                )
+            )
+
+            Text(
+                text = "Lehrer: ${lesson.teacherCode}",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = effectiveTeacherLinkColor,
+                    textDecoration = TextDecoration.Underline,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 14.sp
+                ),
+                modifier = Modifier
+                    .handCursor()
+                    .clickable {
+                        onTeacherClick(lesson.teacherCode)
+                    }
+            )
         }
     }
 }

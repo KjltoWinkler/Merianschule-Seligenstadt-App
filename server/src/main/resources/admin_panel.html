@@ -275,17 +275,23 @@
       flex-direction: column;
       gap: 16px;
       margin-bottom: 20px;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
     }
 
     .grid-2 {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
     }
 
     @media (max-width: 600px) {
       .grid-2 {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -1284,6 +1290,15 @@
       text-align: center;
     }
 
+    m-text-field,
+    m-select {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
     m-text-field[type="multiline"] {
       min-height: 110px;
     }
@@ -1302,11 +1317,17 @@
       flex-direction: column;
       gap: 16px;
       padding-top: 8px;
-      min-width: min(560px, 82vw);
+      width: min(520px, 100%);
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
     }
 
     m-dialog.dialog-sm .dialog-form-body {
-      min-width: min(400px, 82vw);
+      width: min(400px, 100%);
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
     }
 
     m-snackbar.snackbar-error {
@@ -1390,7 +1411,7 @@
       <m-tab id="tabTimetable" value="timetable" label="Stundenpläne & KI-Scan" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M180-80q-24 0-42-18t-18-42v-620q0-24 18-42t42-18h65v-60h65v60h340v-60h65v60h65q24 0 42 18t18 42v620q0 24-18 42t-42 18H180Zm0-60h600v-430H180v430Zm0-490h600v-130H180v130Zm0 0v-130 130Zm300 230q-17 0-28.5-11.5T440-440q0-17 11.5-28.5T480-480q17 0 28.5 11.5T520-440q0 17-11.5 28.5T480-400Zm-188.5-11.5Q280-423 280-440t11.5-28.5Q303-480 320-480t28.5 11.5Q360-457 360-440t-11.5 28.5Q337-400 320-400t-28.5-11.5ZM640-400q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480q17 0 28.5 11.5T680-440q0 17-11.5 28.5T640-400ZM480-240q-17 0-28.5-11.5T440-280q0-17 11.5-28.5T480-320q17 0 28.5 11.5T520-280q0 17-11.5 28.5T480-240Zm-188.5-11.5Q280-263 280-280t11.5-28.5Q303-320 320-320t28.5 11.5Q360-297 360-280t-11.5 28.5Q337-240 320-240t-28.5-11.5ZM640-240q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320q17 0 28.5 11.5T680-280q0 17-11.5 28.5T640-240Z"/></svg>'></m-tab>
       <m-tab id="tabSchoolTasks" value="schoolTasks" label="Schulaufgaben" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M180-120q-24.75 0-42.37-17.63Q120-155.25 120-180v-600q0-24.75 17.63-42.38Q155.25-840 180-840h205q5-35 32-57.5t63-22.5q36 0 63 22.5t32 57.5h205q24.75 0 42.38 17.62Q840-804.75 840-780v600q0 24.75-17.62 42.37Q804.75-120 780-120H180Zm0-60h600v-600H180v600Zm100-100h273v-60H280v60Zm0-170h400v-60H280v60Zm0-170h400v-60H280v60Zm224.5-187.5Q515-818 515-832t-10.5-24.5Q494-867 480-867t-24.5 10.5Q445-846 445-832t10.5 24.5Q466-797 480-797t24.5-10.5ZM180-180v-600 600Z"/></svg>'></m-tab>
       <m-tab id="tabSchoolExams" value="schoolExams" label="Klausurtermine" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h168q13-36 43.5-58t68.5-22q38 0 68.5 22t43.5 58h168q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm80-80h280v-80H280v80Zm0-160h400v-80H280v80Zm0-160h400v-80H280v80Zm200-190q13 0 21.5-8.5T510-820q0-13-8.5-21.5T480-850q-13 0-21.5 8.5T450-820q0 13 8.5 21.5T480-790Z"/></svg>'></m-tab>
-      <m-tab id="tabAppUpdates" value="appUpdates" label="App-Updates (APK)" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M260-40q-24.75 0-42.37-17.63Q200-75.25 200-100v-760q0-24 18-42t42-18h438q24.75 0 42.38 17.62Q758-884.75 758-860v150q18 3 30 16.95 12 13.96 12 31.63V-587q0 19-12 33t-30 17v437q0 24.75-17.62 42.37Q722.75-40 698-40H260Zm0-60h438v-760H260v760Zm0 0v-760 760Zm220-218 155-155-43-43-82 82v-194h-60v194l-82-82-43 43 155 155Z"/></svg>'></m-tab>
+      <m-tab id="tabCourses" value="courses" label="Kurse & WPU" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-120 200-272v-240L40-600l440-240 440 240v320h-80v-276l-80 44v240L480-120Zm0-332 274-148-274-148-274 148 274 148Zm0 241 200-108v-151L480-360 280-470v151l200 108Zm0-241Zm0 90Zm0 0Z"/></svg>'></m-tab>
       <m-tab id="tabNews" value="news" label="Neuigkeiten & Events" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M140-120q-24.75 0-42.37-17.63Q80-155.25 80-180v-660l67 67 66-67 67 67 67-67 66 67 67-67 67 67 66-67 67 67 67-67 66 67 67-67v660q0 24.75-17.62 42.37Q844.75-120 820-120H140Zm0-60h310v-280H140v280Zm370 0h310v-110H510v110Zm0-170h310v-110H510v110ZM140-520h680v-120H140v120Z"/></svg>'></m-tab>
     </m-tabs>
 
@@ -2016,118 +2037,6 @@
       </m-card>
     </section>
 
-    <!-- Tab 6: App-Updates (APK) -->
-    <section id="panelAppUpdates" class="tab-content hidden">
-      <!-- Prominentes Update Pushen Banner -->
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; background: linear-gradient(135deg, rgba(46, 125, 50, 0.25), rgba(21, 101, 192, 0.18)); border: 1.5px solid rgba(76, 175, 80, 0.45); border-radius: 16px; margin-bottom: 22px; flex-wrap: wrap; gap: 16px; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);">
-        <div style="display: flex; align-items: center; gap: 16px; min-width: 260px;">
-          <div style="width: 52px; height: 52px; border-radius: 14px; background: rgba(76, 175, 80, 0.22); border: 1.5px solid rgba(76, 175, 80, 0.45); display: flex; align-items: center; justify-content: center; color: #81c784; flex-shrink: 0;">
-            <span class="material-symbols-outlined" style="font-size: 30px;">rocket_launch</span>
-          </div>
-          <div>
-            <div style="font-weight: 600; font-size: 18px; color: #ffffff; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <span>App-Update freigeben & pushen</span>
-              <span id="bannerActiveVersionBadge" style="font-size: 12px; padding: 3px 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.12); color: #a8c7fa; font-weight: 600;">v1.0.3 (Build 4)</span>
-            </div>
-            <div style="font-size: 13px; color: var(--mtrl-sys-color-on-surface-variant); margin-top: 3px;" id="apkPublishedAtText">
-              Zuletzt freigegeben: -
-            </div>
-          </div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-          <m-button variant="filled" id="btnHeaderPushUpdate" onclick="openPushUpdateConfirmation()" style="--mtrl-sys-color-primary: #2e7d32; --mtrl-sys-color-on-primary: #ffffff; font-weight: 600; box-shadow: 0 3px 12px rgba(46, 125, 50, 0.35);" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m187-551 106 45q18-36 38.5-71t43.5-67l-79-16-109 109Zm154 81 133 133q57-26 107-59t81-64q81-81 119-166t41-192q-107 3-192 41T464-658q-31 31-64 81t-59 107Zm209-145.5q0-29.5 20-49.5t49.5-20q29.5 0 49.5 20t20 49.5q0 29.5-20 49.5t-49.5 20q-29.5 0-49.5-20t-20-49.5Zm5 432.5 109-109-16-79q-32 23-67 43.5T510-289l45 106Zm326-694q9 136-34 248T705-418l-2 2-2 2 22 110q3 15-1.5 29T706-250L535-78l-85-198-170-170-198-85 172-171q11-11 25-15.5t29-1.5l110 22q1-1 2-1.5t2-1.5q99-99 211-142.5T881-877ZM149-325q35-35 85.5-35.5T320-326q35 35 34.5 85.5T319-155q-26 26-80.5 43T75-80q15-109 31.5-164t42.5-81Zm42 43q-14 15-25 47t-19 82q50-8 82-19t47-25q19-17 19.5-42.5T278-284q-19-18-44.5-17.5T191-282Z"/></svg>'>
-            
-            Update jetzt an alle Geräte pushen
-          </m-button>
-        </div>
-      </div>
-
-      <div class="grid-2" style="margin-bottom: 24px;">
-        <!-- Status Card -->
-        <m-card variant="elevated" class="m3-card">
-          <div class="card-header">
-            <span class="material-symbols-outlined">system_update</span>
-            <h2>Aktuelle APK & Versionsstatus</h2>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 16px; margin-top: 12px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px; background: rgba(255,255,255,0.03); border-radius: 8px;">
-              <div>
-                <div style="font-size: 13px; color: var(--mtrl-sys-color-on-surface-variant);">Aktuelle Version</div>
-                <div id="apkStatusVersion" style="font-size: 18px; font-weight: 600; color: #fff;">v1.0.0 (Build 1)</div>
-              </div>
-              <div id="apkFileBadge">
-                <span style="background: rgba(255,183,77,0.2); color: #ffb74d; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600;">Wird geladen...</span>
-              </div>
-            </div>
-
-            <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-              <div style="flex: 1; min-width: 180px;">
-                <div style="font-size: 12px; color: var(--mtrl-sys-color-on-surface-variant); margin-bottom: 4px;">Download-URL (für Android-Clients)</div>
-                <code id="apkDownloadUrlText" style="font-size: 12px; color: #82b1ff; word-break: break-all;">/api/app/download/latest.apk</code>
-              </div>
-              <m-button variant="tonal" id="btnDownloadCurrentApk" onclick="window.open('/api/app/download/latest.apk', '_blank')" style="white-space: nowrap;" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-313 287-506l43-43 120 120v-371h60v371l120-120 43 43-193 193ZM220-160q-24 0-42-18t-18-42v-143h60v143h520v-143h60v143q0 24-18 42t-42 18H220Z"/></svg>'>
-                
-                APK laden
-              </m-button>
-            </div>
-
-            <form id="updateInfoForm" onsubmit="event.preventDefault(); submitUpdateInfo();" style="display: flex; flex-direction: column; gap: 14px; margin-top: 8px;">
-              <div class="grid-2">
-                <m-text-field variant="outlined" id="appVersionName" label="Versionsname (z. B. 1.1.0)" required placeholder="1.1.0" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M863-404 557-97q-9 8.5-20.25 12.75T514.25-80Q503-80 492-84.5T472-97L98-472q-8-8-13-18.96-5-10.95-5-23.04v-306q0-24.75 17.63-42.38Q115.25-880 140-880h307q12.07 0 23.39 4.87Q481.7-870.25 490-862l373 373q9.39 9 13.7 20.25 4.3 11.25 4.3 22.5t-4.5 22.75Q872-412 863-404ZM516-138l306-307-375-375H140v304l376 378ZM245-664q21 0 36.5-15.5T297-716q0-21-15.5-36.5T245-768q-21 0-36.5 15.5T193-716q0 21 15.5 36.5T245-664Zm236 185Z"/></svg>'></m-text-field>
-                <m-text-field variant="outlined" id="appVersionCode" label="Build-Code / Versionscode (z. B. 2)" type="number" required placeholder="2" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m239-160 40-159H120l15-60h159l51-202H186l15-60h159l39-159h59l-39 159h203l39-159h59l-39 159h159l-15 60H666l-51 202h159l-15 60H600l-40 159h-59l40-159H338l-40 159h-59Zm114-219h203l51-202H404l-51 202Z"/></svg>'></m-text-field>
-              </div>
-
-              <m-text-field variant="outlined" id="appReleaseNotes" label="Änderungsprotokoll / Release Notes" type="textarea" rows="3" placeholder="z. B. • Neue Funktionen&#10;• Fehlerbehebungen" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M120-240v-60h480v60H120Zm0-210v-60h720v60H120Zm0-210v-60h720v60H120Z"/></svg>'></m-text-field>
-
-              <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap;">
-                <m-button variant="tonal" type="submit" id="btnSaveAppInfo" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M840-683v503q0 24-18 42t-42 18H180q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h503l157 157Zm-60 27L656-780H180v600h600v-476ZM553.5-275.26q30.5-30.27 30.5-73.5 0-43.24-30.26-73.74-30.27-30.5-73.5-30.5-43.24 0-73.74 30.26-30.5 30.27-30.5 73.5 0 43.24 30.26 73.74 30.27 30.5 73.5 30.5 43.24 0 73.74-30.26ZM233-584h358v-143H233v143Zm-53-72v476-600 124Z"/></svg>'>
-                  
-                  Als Entwurf speichern
-                </m-button>
-                <m-button variant="filled" type="button" id="btnPushUpdate" onclick="openPushUpdateConfirmation()" style="--mtrl-sys-color-primary: #2e7d32; --mtrl-sys-color-on-primary: #ffffff; font-weight: 600;" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m187-551 106 45q18-36 38.5-71t43.5-67l-79-16-109 109Zm154 81 133 133q57-26 107-59t81-64q81-81 119-166t41-192q-107 3-192 41T464-658q-31 31-64 81t-59 107Zm209-145.5q0-29.5 20-49.5t49.5-20q29.5 0 49.5 20t20 49.5q0 29.5-20 49.5t-49.5 20q-29.5 0-49.5-20t-20-49.5Zm5 432.5 109-109-16-79q-32 23-67 43.5T510-289l45 106Zm326-694q9 136-34 248T705-418l-2 2-2 2 22 110q3 15-1.5 29T706-250L535-78l-85-198-170-170-198-85 172-171q11-11 25-15.5t29-1.5l110 22q1-1 2-1.5t2-1.5q99-99 211-142.5T881-877ZM149-325q35-35 85.5-35.5T320-326q35 35 34.5 85.5T319-155q-26 26-80.5 43T75-80q15-109 31.5-164t42.5-81Zm42 43q-14 15-25 47t-19 82q50-8 82-19t47-25q19-17 19.5-42.5T278-284q-19-18-44.5-17.5T191-282Z"/></svg>'>
-                  
-                  Update jetzt pushen
-                </m-button>
-              </div>
-            </form>
-          </div>
-        </m-card>
-
-        <!-- Upload Card -->
-        <m-card variant="elevated" class="m3-card">
-          <div class="card-header">
-            <span class="material-symbols-outlined">upload_file</span>
-            <h2>Neue APK-Datei hochladen</h2>
-          </div>
-          <p style="color: var(--mtrl-sys-color-on-surface-variant); font-size: 14px; margin: 8px 0 16px;">
-            Hier kannst du eine neu kompilierte Android-App (<code>.apk</code>) hochladen. Alle installierten Apps deiner Freunde erkennen das Update beim nächsten Öffnen oder über den Update-Button in den Einstellungen und können es automatisch installieren.
-          </p>
-
-          <div id="apkDropzone" class="dropzone-container" onclick="document.getElementById('apkFileInput').click()">
-            <input type="file" id="apkFileInput" accept=".apk" style="display: none;" onchange="handleApkFileSelected(event)">
-            <span class="material-symbols-outlined" style="font-size: 40px; color: var(--mtrl-sys-color-primary); margin-bottom: 8px;">android</span>
-            <div id="apkDropzoneLabel" style="font-weight: 500; font-size: 15px;">Klicke hier oder ziehe eine .apk Datei hierher</div>
-            <div id="apkDropzoneSub" style="font-size: 12px; color: var(--mtrl-sys-color-on-surface-variant); margin-top: 4px;">Unterstützt direkt aus Android Studio kompilierte APK-Dateien</div>
-          </div>
-
-          <div id="apkUploadProgressContainer" class="hidden" style="margin-top: 16px;">
-            <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
-              <span id="apkUploadStatusText">Lade APK hoch...</span>
-              <span id="apkUploadPercentText">0%</span>
-            </div>
-            <m-progress id="apkUploadProgressBar" variant="linear" value="0" max="100"></m-progress>
-          </div>
-
-          <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
-            <m-button variant="filled" id="btnUploadApk" onclick="uploadSelectedApk()" disabled icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M250-160q-86 0-148-62T40-370q0-78 49.5-137.5T217-579q20-97 94-158.5T482-799q113 0 189.5 81.5T748-522v24q72-2 122 46.5T920-329q0 69-50 119t-119 50H510q-24 0-42-18t-18-42v-258l-83 83-43-43 156-156 156 156-43 43-83-83v258h241q45 0 77-32t32-77q0-45-32-77t-77-32h-63v-84q0-89-60.5-153T478-739q-89 0-150 64t-61 153h-19q-62 0-105 43.5T100-371q0 62 43.93 106.5T250-220h140v60H250Zm230-290Z"/></svg>'>
-              
-              APK jetzt hochladen & freigeben
-            </m-button>
-          </div>
-        </m-card>
-      </div>
-    </section>
-
     <!-- Tab 7: Neuigkeiten & Events -->
     <section id="panelNews" class="tab-content hidden">
       <!-- Info Header Banner -->
@@ -2270,6 +2179,69 @@
       </m-card>
     </section>
 
+    <!-- Tab: Kurse & WPU -->
+    <section id="panelCourses" class="tab-content hidden">
+      <m-card variant="elevated" class="m3-card" style="margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="material-symbols-outlined" style="color: var(--mtrl-sys-color-primary);">school</span>
+            <h2 style="font-size: 17px; font-weight: 600; color: #ffffff; margin: 0;">Kurs / WPU mit Zeitplan anlegen</h2>
+          </div>
+          <m-button variant="text" onclick="resetCourseForm()">Formular leeren</m-button>
+        </div>
+
+        <input type="hidden" id="courseEditId" value="">
+        <div class="grid-2" style="margin-bottom: 12px;">
+          <m-select variant="outlined" id="courseCategory" label="Kategorie" value="WPU">
+            <m-select-option value="WPU" label="WPU (Wahlpflicht)">WPU (Wahlpflicht)</m-select-option>
+            <m-select-option value="RELIGION_ETHIK" label="Ethik / Religion">Ethik / Religion</m-select-option>
+            <m-select-option value="LANGUAGE" label="2. Fremdsprache">2. Fremdsprache</m-select-option>
+            <m-select-option value="OTHER" label="Sonstiger Kurs">Sonstiger Kurs</m-select-option>
+          </m-select>
+          <m-text-field variant="outlined" id="courseSubject" label="Fach*" placeholder="z. B. WPU, Ethik, Französisch"></m-text-field>
+        </div>
+
+        <div class="grid-2" style="margin-bottom: 12px;">
+          <m-text-field variant="outlined" id="courseName" label="Kursname*" placeholder="z. B. WPU Informatik, WPU Kochen"></m-text-field>
+          <m-text-field variant="outlined" id="courseTeacher" label="Lehrerkürzel" placeholder="z. B. Mül, Web"></m-text-field>
+        </div>
+
+        <div class="grid-2" style="margin-bottom: 12px;">
+          <m-text-field variant="outlined" id="courseRoom" label="Standard-Raum" placeholder="z. B. C104"></m-text-field>
+          <m-text-field variant="outlined" id="courseTargetClasses" label="Zielklassen (kommagetrennt, leer = alle)" placeholder="z. B. 9aR, 9bR"></m-text-field>
+        </div>
+
+        <div class="grid-2" style="margin-bottom: 14px;">
+          <m-select variant="outlined" id="courseWeekParity" label="Standard-Wochenrhythmus" value="ALL">
+            <m-select-option value="ALL" label="Jede Woche">Jede Woche</m-select-option>
+            <m-select-option value="A" label="Nur A-Woche (ungerade KW)">Nur A-Woche (ungerade KW)</m-select-option>
+            <m-select-option value="B" label="Nur B-Woche (gerade KW)">Nur B-Woche (gerade KW)</m-select-option>
+          </m-select>
+          <m-text-field variant="outlined" id="courseGroupLabel" label="Gruppe / Hälfte (optional)" placeholder="z. B. Hälfte 1, Hälfte 2"></m-text-field>
+        </div>
+
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px; margin-bottom: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <span style="font-size: 13px; font-weight: 600; color: var(--mtrl-sys-color-primary);">Zeitplan-Slots (Wochentag, Stunden, A/B-Woche)</span>
+            <m-button variant="outlined" size="small" onclick="addCourseScheduleSlot()">+ Slot hinzufügen</m-button>
+          </div>
+          <div id="courseScheduleSlotsContainer" style="display: flex; flex-direction: column; gap: 10px;"></div>
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 12px;">
+          <m-button variant="filled" onclick="submitSaveCatalogCourse()">Kurs speichern</m-button>
+        </div>
+      </m-card>
+
+      <m-card variant="elevated" class="m3-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+          <h2 style="font-size: 17px; font-weight: 600; color: #ffffff; margin: 0;">Angelegte Kurse</h2>
+          <m-button variant="outlined" onclick="loadCatalogCourses()">Aktualisieren</m-button>
+        </div>
+        <div id="catalogCoursesList" style="display: flex; flex-direction: column; gap: 10px;"></div>
+      </m-card>
+    </section>
+
   </main>
 
   <!-- ==================================================== -->
@@ -2309,6 +2281,11 @@
           </div>
 
           <m-text-field variant="outlined" id="addStudentId" label="Schüler-ID (optional)" placeholder="z. B. #104829 (leer lassen für automatische Vergabe)" leading-icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m239-160 40-159H120l15-60h159l51-202H186l15-60h159l39-159h59l-39 159h203l39-159h59l-39 159h159l-15 60H666l-51 202h159l-15 60H600l-40 159h-59l40-159H338l-40 159h-59Zm114-219h203l51-202H404l-51 202Z"/></svg>'></m-text-field>
+
+          <div style="margin-top: 8px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
+            <div style="font-size: 13px; font-weight: 600; color: var(--mtrl-sys-color-primary); margin-bottom: 8px;">Kurse / WPU direkt zuweisen</div>
+            <div id="addUserCoursesContainer" style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;"></div>
+          </div>
         </form>
     </div>
     <div slot="actions" style="display: flex; gap: 8px; justify-content: flex-end;">
@@ -2317,6 +2294,19 @@
           
           Nutzer anlegen
         </m-button>
+    </div>
+  </m-dialog>
+
+  <!-- Modal Dialog: Kurse eines Nutzers bearbeiten -->
+  <m-dialog id="userCoursesDialog" headline="school" close-button>
+    <div class="dialog-form-body">
+      <p id="userCoursesDesc" style="color: var(--mtrl-sys-color-on-surface-variant); font-size: 14px; margin-bottom: 12px;"></p>
+      <input type="hidden" id="editCoursesUserId">
+      <div id="editUserCoursesContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto;"></div>
+    </div>
+    <div slot="actions" style="display: flex; gap: 8px; justify-content: flex-end;">
+      <m-button variant="text" onclick="document.getElementById('userCoursesDialog').close()">Abbrechen</m-button>
+      <m-button variant="filled" onclick="submitUserCourses()">Kurse speichern</m-button>
     </div>
   </m-dialog>
 
@@ -2544,44 +2534,6 @@
     </div>
   </m-dialog>
 
-  <!-- Modal Dialog: App-Update pushen bestätigen -->
-  <m-dialog id="pushUpdateDialog" headline="rocket_launch" close-button>
-    <div class="dialog-form-body">
-      <p style="font-size: 14px; color: var(--mtrl-sys-color-on-surface-variant); line-height: 1.5; margin: 0 0 12px;">
-          Bist du sicher, dass du dieses Update freigeben und an alle Android-Geräte ausrollen möchtest?
-        </p>
-
-        <div style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 13px; color: var(--mtrl-sys-color-on-surface-variant);">Version & Build:</span>
-            <span id="pushDialogVersionBadge" style="font-weight: 600; font-size: 14px; color: #a8c7fa;">v1.0.3 (Build 4)</span>
-          </div>
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 13px; color: var(--mtrl-sys-color-on-surface-variant);">APK-Datei auf Server:</span>
-            <span id="pushDialogApkBadge" style="font-weight: 600; font-size: 13px; color: #81c784;">✓ Bereit</span>
-          </div>
-          <div>
-            <span style="font-size: 13px; color: var(--mtrl-sys-color-on-surface-variant); display: block; margin-bottom: 4px;">Änderungen / Release Notes:</span>
-            <div id="pushDialogReleaseNotes" style="font-size: 13px; color: #e2e2e8; white-space: pre-wrap; background: rgba(0, 0, 0, 0.25); padding: 10px 12px; border-radius: 8px; max-height: 140px; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.05);">-</div>
-          </div>
-        </div>
-
-        <div style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; background: rgba(255, 183, 77, 0.1); border-left: 3px solid #ffb74d; border-radius: 6px; margin-top: 8px;">
-          <span class="material-symbols-outlined" style="color: #ffb74d; font-size: 20px; flex-shrink: 0; margin-top: 1px;">notifications_active</span>
-          <span style="font-size: 12.5px; color: #ffe0b2; line-height: 1.45;">
-            <strong>Auswirkung:</strong> Alle installierten Android-Apps erkennen beim nächsten Start oder Hintergrundabgleich automatisch das Update und fordern die Nutzer zur Aktualisierung auf.
-          </span>
-        </div>
-    </div>
-    <div slot="actions" style="display: flex; gap: 8px; justify-content: flex-end;">
-      <m-button variant="text" onclick="document.getElementById('pushUpdateDialog').close()">Abbrechen</m-button>
-        <m-button variant="filled" id="btnConfirmPushUpdate" onclick="executePushUpdate()" style="--mtrl-sys-color-primary: #2e7d32; --mtrl-sys-color-on-primary: #ffffff; font-weight: 600;" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="m187-551 106 45q18-36 38.5-71t43.5-67l-79-16-109 109Zm154 81 133 133q57-26 107-59t81-64q81-81 119-166t41-192q-107 3-192 41T464-658q-31 31-64 81t-59 107Zm209-145.5q0-29.5 20-49.5t49.5-20q29.5 0 49.5 20t20 49.5q0 29.5-20 49.5t-49.5 20q-29.5 0-49.5-20t-20-49.5Zm5 432.5 109-109-16-79q-32 23-67 43.5T510-289l45 106Zm326-694q9 136-34 248T705-418l-2 2-2 2 22 110q3 15-1.5 29T706-250L535-78l-85-198-170-170-198-85 172-171q11-11 25-15.5t29-1.5l110 22q1-1 2-1.5t2-1.5q99-99 211-142.5T881-877ZM149-325q35-35 85.5-35.5T320-326q35 35 34.5 85.5T319-155q-26 26-80.5 43T75-80q15-109 31.5-164t42.5-81Zm42 43q-14 15-25 47t-19 82q50-8 82-19t47-25q19-17 19.5-42.5T278-284q-19-18-44.5-17.5T191-282Z"/></svg>'>
-          
-          Ja, Update jetzt pushen
-        </m-button>
-    </div>
-  </m-dialog>
-
   <datalist id="subjectsDatalist">
     <option value="Mathematik">
     <option value="Deutsch">
@@ -2731,10 +2683,11 @@
         document.getElementById('panelTimetable').classList.toggle('hidden', val !== 'timetable');
         document.getElementById('panelSchoolTasks').classList.toggle('hidden', val !== 'schoolTasks');
         document.getElementById('panelSchoolExams').classList.toggle('hidden', val !== 'schoolExams');
-        document.getElementById('panelAppUpdates').classList.toggle('hidden', val !== 'appUpdates');
+        document.getElementById('panelCourses').classList.toggle('hidden', val !== 'courses');
         document.getElementById('panelNews').classList.toggle('hidden', val !== 'news');
 
-        if (val === 'users') loadUsers();
+        if (val === 'users') { loadUsers(); loadCatalogCourses(); }
+        if (val === 'courses') loadCatalogCourses();
         if (val === 'system') loadStats();
         if (val === 'schulportal') {
           loadSchulportalStatus();
@@ -2751,9 +2704,6 @@
         if (val === 'schoolExams') {
           loadSchoolExams();
         }
-        if (val === 'appUpdates') {
-          loadAppUpdateInfo();
-        }
         if (val === 'news') {
           loadAdminNews();
         }
@@ -2765,7 +2715,6 @@
       }
 
       initTimetableDropzone();
-      initApkDropzone();
 
       // Scroll-to-Top Button Handler
       window.addEventListener('scroll', () => {
@@ -3011,6 +2960,7 @@
               <div class="actions-cell">
                 ${user.isTwoFactorEnabled ? `
                 <m-icon-button variant="standard" title="2FA zurücksetzen" onclick="resetUser2Fa('${user.id}', '${escapeHtml(user.fullName || user.username)}')" icon='<svg style="color:#ffb74d" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M260-40q-24.75 0-42.37-17.63Q200-75.25 200-100v-760q0-24 18-42t42-18h438q24.75 0 42.38 17.62Q758-884.75 758-860v150q18 3 30 16.95 12 13.96 12 31.63V-587q0 19-12 33t-30 17v437q0 24.75-17.62 42.37Q722.75-40 698-40H260Zm0-60h438v-760H260v760Zm0 0v-760 760Zm108-226 112-112 112 112 42-42-112-112 112-112-42-42-112 112-112-112-42 42 112 112-112 112 42 42Z"/></svg>'></m-icon-button>` : ''}
+                <m-icon-button variant="standard" title="Kurse zuweisen" onclick="openUserCoursesDialog('${user.id}', '${escapeHtml(user.fullName || user.username)}')" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M480-120 200-272v-240L40-600l440-240 440 240v320h-80v-276l-80 44v240L480-120Zm0-332 274-148-274-148-274 148 274 148Z"/></svg>'></m-icon-button>
                 <m-icon-button variant="standard" title="Passwort ändern" onclick="openResetPasswordDialog('${user.id}', '${escapeHtml(user.fullName || user.username)}')" icon='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M232-432q-20-20-20-48t20-48q20-20 48-20t48 20q20 20 20 48t-20 48q-20 20-48 20t-48-20Zm48 192q-100 0-170-70T40-480q0-100 70-170t170-70q72 0 126 34t85 103h356l113 113-167 153-88-64-88 64-75-60h-51q-25 60-78.5 98.5T280-240Zm0-60q58 0 107-38.5t63-98.5h114l54 45 88-63 82 62 85-79-51-51H450q-12-56-60-96.5T280-660q-75 0-127.5 52.5T100-480q0 75 52.5 127.5T280-300Z"/></svg>'></m-icon-button>
                 <m-icon-button variant="standard" title="Benutzer löschen" onclick="openDeleteUserDialog('${user.id}', '${escapeHtml(user.fullName || user.username)}')" icon='<svg style="color:var(--mtrl-sys-color-error)" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true"><path d="M261-120q-24.75 0-42.37-17.63Q201-155.25 201-180v-570h-41v-60h188v-30h264v30h188v60h-41v570q0 24-18 42t-42 18H261Zm438-630H261v570h438v-570ZM367-266h60v-399h-60v399Zm166 0h60v-399h-60v399ZM261-750v570-570Z"/></svg>'></m-icon-button>
               </div>
@@ -3037,11 +2987,13 @@
     }
 
     // Add User Dialog
-    function openAddUserDialog() {
+    async function openAddUserDialog() {
       document.getElementById('addUserForm').reset();
       document.getElementById('addClassName').value = '9aR';
       document.getElementById('addClassTeacher').value = 'Hr. Thomas';
       document.getElementById('addStudentId').value = '';
+      if (!allCatalogCourses.length) await loadCatalogCourses();
+      renderCourseCheckboxes('addUserCoursesContainer', []);
       document.getElementById('addUserDialog').show();
     }
 
@@ -3070,6 +3022,8 @@
         return;
       }
 
+      const selectedCourseIds = Array.from(document.querySelectorAll('#addUserCoursesContainer input[type="checkbox"]:checked')).map(cb => cb.value);
+
       const payload = {
         username,
         email,
@@ -3079,7 +3033,8 @@
         schoolType: schoolType || 'Realschule',
         classTeacher: classTeacher || 'Hr. Thomas',
         role: role || 'USER',
-        studentId: studentId
+        studentId: studentId,
+        courseIds: selectedCourseIds
       };
 
       try {
@@ -4451,264 +4406,6 @@
       }
     }
 
-    // ==========================================
-    // App-Updates (APK) Logik
-    // ==========================================
-    let selectedApkFile = null;
-    let currentAppUpdateStatus = null;
-
-    async function loadAppUpdateInfo() {
-      try {
-        const res = await apiFetch('/api/admin/app/info');
-        if (!res.ok) throw new Error('Update-Informationen konnten nicht geladen werden.');
-        const data = await res.json();
-        currentAppUpdateStatus = data;
-
-        document.getElementById('apkStatusVersion').textContent = `v${data.versionName} (Build ${data.versionCode})`;
-        const bannerBadge = document.getElementById('bannerActiveVersionBadge');
-        if (bannerBadge) {
-          bannerBadge.textContent = `v${data.versionName} (Build ${data.versionCode})`;
-        }
-
-        const pubText = document.getElementById('apkPublishedAtText');
-        if (pubText) {
-          if (data.publishedAt && data.publishedAt > 0) {
-            const dt = new Date(data.publishedAt);
-            pubText.textContent = `Zuletzt freigegeben: ${dt.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })} um ${dt.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
-          } else {
-            pubText.textContent = 'Noch kein Update veröffentlicht';
-          }
-        }
-
-        document.getElementById('apkDownloadUrlText').textContent = data.downloadUrl || '/api/app/download/latest.apk';
-        document.getElementById('appVersionName').value = data.versionName || '';
-        document.getElementById('appVersionCode').value = data.versionCode || 1;
-        document.getElementById('appReleaseNotes').value = data.releaseNotes || '';
-
-        const badge = document.getElementById('apkFileBadge');
-        const btnDownload = document.getElementById('btnDownloadCurrentApk');
-        if (data.apkExists) {
-          const mb = (data.fileSizeBytes / (1024 * 1024)).toFixed(1);
-          badge.innerHTML = `<span style="background: rgba(76, 175, 80, 0.2); color: #81c784; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600;">✓ APK bereit (${mb} MB)</span>`;
-          btnDownload.disabled = false;
-        } else {
-          badge.innerHTML = `<span style="background: rgba(244, 67, 54, 0.2); color: #e57373; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600;">⚠️ Keine APK auf Server</span>`;
-          btnDownload.disabled = true;
-        }
-      } catch (err) {
-        showToast(err.message, true);
-      }
-    }
-
-    function openPushUpdateConfirmation() {
-      const versionName = document.getElementById('appVersionName').value.trim();
-      const versionCode = parseInt(document.getElementById('appVersionCode').value, 10);
-      const releaseNotes = document.getElementById('appReleaseNotes').value.trim();
-
-      if (!versionName || !versionCode || versionCode <= 0) {
-        showToast('Bitte zuerst Versionsname und Build-Code in den Feldern angeben.', true);
-        return;
-      }
-
-      document.getElementById('pushDialogVersionBadge').textContent = `v${versionName} (Build ${versionCode})`;
-      document.getElementById('pushDialogReleaseNotes').textContent = releaseNotes || 'Keine Release Notes angegeben.';
-
-      const apkBadge = document.getElementById('pushDialogApkBadge');
-      if (currentAppUpdateStatus && currentAppUpdateStatus.apkExists) {
-        const mb = (currentAppUpdateStatus.fileSizeBytes / (1024 * 1024)).toFixed(1);
-        apkBadge.textContent = `✓ Bereit (${mb} MB)`;
-        apkBadge.style.color = '#81c784';
-      } else {
-        apkBadge.textContent = '⚠️ Achtung: Keine APK-Datei auf dem Server!';
-        apkBadge.style.color = '#ffb4ab';
-      }
-
-      document.getElementById('pushUpdateDialog').show();
-    }
-
-    async function executePushUpdate() {
-      const versionName = document.getElementById('appVersionName').value.trim();
-      const versionCode = parseInt(document.getElementById('appVersionCode').value, 10);
-      const releaseNotes = document.getElementById('appReleaseNotes').value.trim();
-      const btnConfirm = document.getElementById('btnConfirmPushUpdate');
-
-      if (!versionName || !versionCode || versionCode <= 0) {
-        showToast('Bitte gültigen Versionsnamen und Build-Code angeben.', true);
-        return;
-      }
-
-      btnConfirm.disabled = true;
-
-      try {
-        const res = await apiFetch('/api/admin/app/push', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            versionName,
-            versionCode,
-            releaseNotes,
-            downloadUrl: '/api/app/download/latest.apk'
-          })
-        });
-
-        const data = await res.json();
-        if (res.ok && data.success) {
-          document.getElementById('pushUpdateDialog').close();
-          showToast(data.message || `🚀 Update v${versionName} (Build ${versionCode}) erfolgreich an alle Geräte freigegeben!`);
-          loadAppUpdateInfo();
-        } else {
-          showToast(data.message || 'Fehler beim Freigeben des Updates.', true);
-        }
-      } catch (err) {
-        showToast('Fehler beim Pushen: ' + err.message, true);
-      } finally {
-        btnConfirm.disabled = false;
-      }
-    }
-
-    async function submitUpdateInfo() {
-      const versionName = document.getElementById('appVersionName').value.trim();
-      const versionCode = parseInt(document.getElementById('appVersionCode').value, 10);
-      const releaseNotes = document.getElementById('appReleaseNotes').value.trim();
-
-      if (!versionName || !versionCode || versionCode <= 0) {
-        showToast('Bitte gültigen Versionsnamen und Build-Code angeben.', true);
-        return;
-      }
-
-      try {
-        const res = await apiFetch('/api/admin/app/info', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            versionName,
-            versionCode,
-            releaseNotes,
-            downloadUrl: '/api/app/download/latest.apk'
-          })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          showToast('Versionsinformationen erfolgreich als Entwurf gespeichert!');
-          loadAppUpdateInfo();
-        } else {
-          showToast(data.message || 'Fehler beim Speichern der Versionsinfo.', true);
-        }
-      } catch (err) {
-        showToast('Fehler: ' + err.message, true);
-      }
-    }
-
-    function processApkFile(file) {
-      if (!file) return;
-
-      if (!file.name.toLowerCase().endsWith('.apk')) {
-        showToast('Bitte wähle eine gültige .apk Datei aus.', true);
-        return;
-      }
-
-      selectedApkFile = file;
-      const mb = (file.size / (1024 * 1024)).toFixed(1);
-      document.getElementById('apkDropzoneLabel').textContent = file.name;
-      document.getElementById('apkDropzoneSub').textContent = `Größe: ${mb} MB – Bereit zum Hochladen`;
-      document.getElementById('btnUploadApk').disabled = false;
-    }
-
-    function handleApkFileSelected(event) {
-      const file = event.target.files && event.target.files[0];
-      if (file) {
-        processApkFile(file);
-      }
-    }
-
-    function initApkDropzone() {
-      const dropzone = document.getElementById('apkDropzone');
-      if (!dropzone) return;
-
-      ['dragenter', 'dragover'].forEach(eventName => {
-        dropzone.addEventListener(eventName, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          dropzone.classList.add('dragover');
-        }, false);
-      });
-
-      ['dragleave', 'drop'].forEach(eventName => {
-        dropzone.addEventListener(eventName, (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          dropzone.classList.remove('dragover');
-        }, false);
-      });
-
-      dropzone.addEventListener('drop', (e) => {
-        const dt = e.dataTransfer;
-        const files = dt && dt.files;
-        if (files && files.length > 0) {
-          processApkFile(files[0]);
-        }
-      }, false);
-    }
-
-    function uploadSelectedApk() {
-      if (!selectedApkFile) return;
-
-      const progressContainer = document.getElementById('apkUploadProgressContainer');
-      const progressBar = document.getElementById('apkUploadProgressBar');
-      const statusText = document.getElementById('apkUploadStatusText');
-      const percentText = document.getElementById('apkUploadPercentText');
-      const btnUpload = document.getElementById('btnUploadApk');
-
-      progressContainer.classList.remove('hidden');
-      btnUpload.disabled = true;
-
-      const formData = new FormData();
-      formData.append('apk', selectedApkFile, selectedApkFile.name);
-
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/admin/app/upload-apk', true);
-
-      if (authToken) {
-        xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
-      }
-
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) {
-          const percent = Math.round((e.loaded / e.total) * 100);
-          progressBar.value = percent;
-          percentText.textContent = `${percent}%`;
-          statusText.textContent = `Lade APK hoch (${(e.loaded / 1024 / 1024).toFixed(1)} MB / ${(e.total / 1024 / 1024).toFixed(1)} MB)...`;
-        }
-      };
-
-      xhr.onload = () => {
-        progressContainer.classList.add('hidden');
-        btnUpload.disabled = false;
-        if (xhr.status >= 200 && xhr.status < 300) {
-          let msg = 'APK erfolgreich hochgeladen und freigegeben!';
-          try {
-            const data = JSON.parse(xhr.responseText);
-            if (data && data.message) msg = data.message;
-          } catch (_) {}
-          showToast(msg);
-          selectedApkFile = null;
-          document.getElementById('apkDropzoneLabel').textContent = 'Klicke hier oder ziehe eine .apk Datei hierher';
-          document.getElementById('apkDropzoneSub').textContent = 'Unterstützt direkt aus Android Studio kompilierte APK-Dateien';
-          loadAppUpdateInfo();
-        } else {
-          showToast(`Fehler beim Hochladen (HTTP ${xhr.status}): ${xhr.responseText}`, true);
-        }
-      };
-
-      xhr.onerror = () => {
-        progressContainer.classList.add('hidden');
-        btnUpload.disabled = false;
-        showToast('Netzwerkfehler beim Hochladen der APK.', true);
-      };
-
-      xhr.send(formData);
-    }
-
     // ====================================================
     // News & Events Management
     // ====================================================
@@ -5101,6 +4798,243 @@
           loadAdminNews();
         } else {
           showToast('Aktualisierung fehlgeschlagen', true);
+        }
+      } catch (err) {
+        showToast('Fehler: ' + err.message, true);
+      }
+    }
+
+    // ====================================================
+    // KURSE & WPU VERWALTUNG + ZUWEISUNG
+    // ====================================================
+    let allCatalogCourses = [];
+
+    function addCourseScheduleSlot(slot = null) {
+      const container = document.getElementById('courseScheduleSlotsContainer');
+      const row = document.createElement('div');
+      row.className = 'course-slot-row';
+      row.style.cssText = 'display: grid; grid-template-columns: 1.1fr 0.7fr 0.7fr 1fr 0.8fr 0.8fr auto; gap: 8px; align-items: center; padding: 8px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);';
+      const dayVal = slot ? (slot.dayOfWeek || 1) : 4;
+      const pStart = slot ? (slot.periodStart || 5) : 5;
+      const pEnd = slot ? (slot.periodEnd || pStart) : 6;
+      const parity = slot ? (slot.weekParity || 'ALL') : 'ALL';
+      const room = slot ? (slot.room || '') : '';
+      const teacher = slot ? (slot.teacher || '') : '';
+      row.innerHTML = `
+        <select class="slot-day" style="padding: 8px; border-radius: 8px; background: #1e2024; color: #fff; border: 1px solid rgba(255,255,255,0.16);">
+          <option value="1" ${dayVal==1?'selected':''}>Montag</option>
+          <option value="2" ${dayVal==2?'selected':''}>Dienstag</option>
+          <option value="3" ${dayVal==3?'selected':''}>Mittwoch</option>
+          <option value="4" ${dayVal==4?'selected':''}>Donnerstag</option>
+          <option value="5" ${dayVal==5?'selected':''}>Freitag</option>
+        </select>
+        <input class="slot-start" type="number" min="1" max="12" value="${pStart}" placeholder="Von Std" title="Von Stunde" style="padding: 8px; border-radius: 8px; background: #1e2024; color: #fff; border: 1px solid rgba(255,255,255,0.16);">
+        <input class="slot-end" type="number" min="1" max="12" value="${pEnd}" placeholder="Bis Std" title="Bis Stunde" style="padding: 8px; border-radius: 8px; background: #1e2024; color: #fff; border: 1px solid rgba(255,255,255,0.16);">
+        <select class="slot-parity" style="padding: 8px; border-radius: 8px; background: #1e2024; color: #fff; border: 1px solid rgba(255,255,255,0.16);">
+          <option value="ALL" ${parity==='ALL'?'selected':''}>Jede Woche</option>
+          <option value="A" ${parity==='A'?'selected':''}>A-Woche</option>
+          <option value="B" ${parity==='B'?'selected':''}>B-Woche</option>
+        </select>
+        <input class="slot-room" type="text" value="${escapeHtml(room)}" placeholder="Raum" style="padding: 8px; border-radius: 8px; background: #1e2024; color: #fff; border: 1px solid rgba(255,255,255,0.16);">
+        <input class="slot-teacher" type="text" value="${escapeHtml(teacher)}" placeholder="Lehrer" style="padding: 8px; border-radius: 8px; background: #1e2024; color: #fff; border: 1px solid rgba(255,255,255,0.16);">
+        <button type="button" onclick="this.parentElement.remove()" style="background: rgba(244,67,54,0.18); color: #ef9a9a; border: none; border-radius: 8px; padding: 8px 10px; cursor: pointer;">✕</button>
+      `;
+      container.appendChild(row);
+    }
+
+    function resetCourseForm() {
+      document.getElementById('courseEditId').value = '';
+      document.getElementById('courseCategory').value = 'WPU';
+      document.getElementById('courseSubject').value = '';
+      document.getElementById('courseName').value = '';
+      document.getElementById('courseTeacher').value = '';
+      document.getElementById('courseRoom').value = '';
+      document.getElementById('courseTargetClasses').value = '';
+      document.getElementById('courseWeekParity').value = 'ALL';
+      document.getElementById('courseGroupLabel').value = '';
+      document.getElementById('courseScheduleSlotsContainer').innerHTML = '';
+    }
+
+    async function loadCatalogCourses() {
+      try {
+        const res = await apiFetch('/api/admin/courses');
+        if (!res.ok) return;
+        allCatalogCourses = await res.json();
+        renderCatalogCourses();
+      } catch (err) {
+        console.error('Fehler beim Laden der Kurse:', err);
+      }
+    }
+
+    function renderCatalogCourses() {
+      const container = document.getElementById('catalogCoursesList');
+      if (!container) return;
+      if (!allCatalogCourses.length) {
+        container.innerHTML = '<div style="color: var(--mtrl-sys-color-on-surface-variant); font-size: 13px; padding: 12px;">Noch keine Kurse angelegt. Lege oben den ersten WPU- oder Wahlkurs an.</div>';
+        return;
+      }
+      const dayNames = { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr' };
+      container.innerHTML = allCatalogCourses.map(c => {
+        const slotsHtml = (c.schedules || []).map(s => {
+          const d = dayNames[s.dayOfWeek] || ('Tag ' + s.dayOfWeek);
+          const p = s.periodEnd > s.periodStart ? `${s.periodStart}.-${s.periodEnd}. Std.` : `${s.periodStart}. Std.`;
+          const par = s.weekParity && s.weekParity !== 'ALL' ? ` (${s.weekParity}-Woche)` : '';
+          return `<span style="background: rgba(168,199,250,0.14); color: #a8c7fa; padding: 2px 8px; border-radius: 8px; font-size: 11px;">${d} ${p}${par}</span>`;
+        }).join(' ');
+        const classesBadge = (c.targetClasses && c.targetClasses.length) ? c.targetClasses.join(', ') : 'Alle Klassen';
+        return `
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap;">
+            <div>
+              <div style="font-weight: 600; color: #fff; font-size: 14px;">
+                ${escapeHtml(c.name || c.subject)}
+                <span style="font-size: 11px; color: #82b1ff; margin-left: 6px;">[${escapeHtml(c.category || 'WPU')}]</span>
+                ${c.groupLabel ? `<span style="font-size: 11px; color: #ffb74d; margin-left: 4px;">• ${escapeHtml(c.groupLabel)}</span>` : ''}
+              </div>
+              <div style="font-size: 12px; color: var(--mtrl-sys-color-on-surface-variant); margin-top: 3px;">
+                Fach: ${escapeHtml(c.subject)} • Lehrer: ${escapeHtml(c.teacher || '-')} • Raum: ${escapeHtml(c.room || '-')} • Klassen: ${escapeHtml(classesBadge)}
+              </div>
+              ${slotsHtml ? `<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px;">${slotsHtml}</div>` : ''}
+            </div>
+            <div style="display: flex; gap: 6px;">
+              <m-button variant="outlined" size="small" onclick="editCatalogCourse('${c.id}')">Bearbeiten</m-button>
+              <m-button variant="text" size="small" style="color: #ef9a9a;" onclick="deleteCatalogCourse('${c.id}')">Löschen</m-button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function editCatalogCourse(id) {
+      const c = allCatalogCourses.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('courseEditId').value = c.id;
+      document.getElementById('courseCategory').value = c.category || 'WPU';
+      document.getElementById('courseSubject').value = c.subject || '';
+      document.getElementById('courseName').value = c.name || '';
+      document.getElementById('courseTeacher').value = c.teacher || '';
+      document.getElementById('courseRoom').value = c.room || '';
+      document.getElementById('courseTargetClasses').value = (c.targetClasses || []).join(', ');
+      document.getElementById('courseWeekParity').value = c.weekParity || 'ALL';
+      document.getElementById('courseGroupLabel').value = c.groupLabel || '';
+      const container = document.getElementById('courseScheduleSlotsContainer');
+      container.innerHTML = '';
+      (c.schedules || []).forEach(s => addCourseScheduleSlot(s));
+    }
+
+    async function submitSaveCatalogCourse() {
+      const subject = document.getElementById('courseSubject').value.trim();
+      const name = document.getElementById('courseName').value.trim();
+      if (!subject && !name) {
+        showToast('Bitte mindestens Fach oder Kursname angeben.', true);
+        return;
+      }
+      const targetClasses = document.getElementById('courseTargetClasses').value
+        .split(',').map(s => s.trim()).filter(Boolean);
+      const schedules = Array.from(document.querySelectorAll('#courseScheduleSlotsContainer .course-slot-row')).map(row => ({
+        dayOfWeek: parseInt(row.querySelector('.slot-day').value, 10) || 1,
+        periodStart: parseInt(row.querySelector('.slot-start').value, 10) || 1,
+        periodEnd: parseInt(row.querySelector('.slot-end').value, 10) || 1,
+        weekParity: row.querySelector('.slot-parity').value || 'ALL',
+        groupLabel: document.getElementById('courseGroupLabel').value.trim(),
+        room: row.querySelector('.slot-room').value.trim(),
+        teacher: row.querySelector('.slot-teacher').value.trim()
+      }));
+
+      const payload = {
+        id: document.getElementById('courseEditId').value.trim(),
+        category: document.getElementById('courseCategory').value || 'WPU',
+        subject: subject || name,
+        name: name || subject,
+        teacher: document.getElementById('courseTeacher').value.trim(),
+        room: document.getElementById('courseRoom').value.trim(),
+        targetClasses,
+        weekParity: document.getElementById('courseWeekParity').value || 'ALL',
+        groupLabel: document.getElementById('courseGroupLabel').value.trim(),
+        schedules
+      };
+
+      try {
+        const res = await apiFetch('/api/admin/courses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          showToast('Kurs erfolgreich gespeichert');
+          resetCourseForm();
+          loadCatalogCourses();
+        } else {
+          showToast('Fehler beim Speichern des Kurses', true);
+        }
+      } catch (err) {
+        showToast('Fehler: ' + err.message, true);
+      }
+    }
+
+    async function deleteCatalogCourse(id) {
+      try {
+        const res = await apiFetch(`/api/admin/courses/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          showToast('Kurs gelöscht');
+          loadCatalogCourses();
+        } else {
+          showToast('Löschen fehlgeschlagen', true);
+        }
+      } catch (err) {
+        showToast('Fehler: ' + err.message, true);
+      }
+    }
+
+    function renderCourseCheckboxes(containerId, selectedIds) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      if (!allCatalogCourses.length) {
+        container.innerHTML = '<div style="font-size: 12px; color: var(--mtrl-sys-color-on-surface-variant);">Noch keine Kurse im Tab "Kurse & WPU" angelegt.</div>';
+        return;
+      }
+      const dayNames = { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr' };
+      container.innerHTML = allCatalogCourses.map(c => {
+        const checked = selectedIds.includes(c.id) ? 'checked' : '';
+        const slotSummary = (c.schedules || []).map(s => `${dayNames[s.dayOfWeek] || s.dayOfWeek} ${s.periodStart}.-${s.periodEnd}.(${s.weekParity})`).join(', ');
+        return `
+          <label style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.03); cursor: pointer; font-size: 13px; color: #fff;">
+            <input type="checkbox" value="${escapeHtml(c.id)}" ${checked}>
+            <span><strong>${escapeHtml(c.name || c.subject)}</strong> ${c.teacher ? '(' + escapeHtml(c.teacher) + ')' : ''} ${c.groupLabel ? '• ' + escapeHtml(c.groupLabel) : ''} ${slotSummary ? '— ' + escapeHtml(slotSummary) : ''}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    async function openUserCoursesDialog(userId, displayName) {
+      document.getElementById('editCoursesUserId').value = userId;
+      document.getElementById('userCoursesDesc').textContent = `Kurse & WPU-Zuordnung für ${displayName}:`;
+      if (!allCatalogCourses.length) await loadCatalogCourses();
+      let assignedIds = [];
+      try {
+        const res = await apiFetch(`/api/admin/users/${userId}/courses`);
+        if (res.ok) {
+          const userCourses = await res.json();
+          assignedIds = userCourses.map(uc => uc.catalogCourseId || uc.id).filter(Boolean);
+        }
+      } catch (_) {}
+      renderCourseCheckboxes('editUserCoursesContainer', assignedIds);
+      document.getElementById('userCoursesDialog').show();
+    }
+
+    async function submitUserCourses() {
+      const userId = document.getElementById('editCoursesUserId').value;
+      const courseIds = Array.from(document.querySelectorAll('#editUserCoursesContainer input[type="checkbox"]:checked')).map(cb => cb.value);
+      try {
+        const res = await apiFetch(`/api/admin/users/${userId}/courses`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ courseIds })
+        });
+        if (res.ok) {
+          document.getElementById('userCoursesDialog').close();
+          showToast('Kurse des Benutzers gespeichert');
+        } else {
+          showToast('Speichern fehlgeschlagen', true);
         }
       } catch (err) {
         showToast('Fehler: ' + err.message, true);

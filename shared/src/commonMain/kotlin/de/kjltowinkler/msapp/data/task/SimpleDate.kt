@@ -112,6 +112,37 @@ data class SimpleDate(
         }
         return trimmed >= earliestAllowedMonday.toIsoString()
     }
+
+    /**
+     * Berechnet die ISO-8601-Kalenderwoche (1..53) für dieses Datum.
+     */
+    fun isoWeekNumber(): Int {
+        // ISO-Wochentag: 1 = Montag .. 7 = Sonntag
+        val isoDow = if (dayOfWeek == 0) 7 else dayOfWeek
+        // Donnerstag der aktuellen ISO-Woche bestimmt das ISO-Jahr
+        val thursday = plusDays(4 - isoDow)
+        val jan1 = SimpleDate(thursday.year, 1, 1)
+        val dayOfYear = daysBetween(jan1, thursday) + 1
+        return ((dayOfYear - 1) / 7) + 1
+    }
+
+    /**
+     * Gibt die Wochen-Parität zurück ("A" für ungerade KW, "B" für gerade KW).
+     */
+    fun weekParity(): String = if (isoWeekNumber() % 2 == 1) "A" else "B"
+
+    private fun daysBetween(start: SimpleDate, end: SimpleDate): Int {
+        fun toEpochDay(d: SimpleDate): Int {
+            var y = d.year
+            var m = d.monthNumber
+            if (m <= 2) {
+                y -= 1
+                m += 12
+            }
+            return 365 * y + y / 4 - y / 100 + y / 400 + (153 * (m - 3) + 2) / 5 + d.dayOfMonth - 1
+        }
+        return toEpochDay(end) - toEpochDay(start)
+    }
 }
 
 fun parseIsoDate(isoString: String): SimpleDate? {

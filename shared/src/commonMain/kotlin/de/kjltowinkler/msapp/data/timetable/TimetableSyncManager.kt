@@ -8,6 +8,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Verwaltet die automatische und manuelle Synchronisation des Stundenplans,
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 object TimetableSyncManager {
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val syncMutex = Mutex()
     private const val KEY_LAST_TIMETABLE_UPDATE_PREFIX = "timetable_last_updated_"
     private const val KEY_LAST_TIMETABLE_HASH_PREFIX = "timetable_last_hash_"
 
@@ -59,88 +62,88 @@ object TimetableSyncManager {
         notifyIfChanged: Boolean = true,
         targetClass: String? = null
     ): Boolean = withContext(Dispatchers.Default) {
-        try {
-            val userClass = TimetableRepository.getEffectiveUserClass(targetClass ?: "09AR")
+        syncMutex.withLock {
+            try {
+                val userClass = TimetableRepository.getEffectiveUserClass(targetClass ?: "09AR")
 
-            // Falls das Update für eine andere Klasse bestimmt war (z. B. 08AR != 09AR), ignorieren
-            if (targetClass != null && !isClassMatching(targetClass, userClass)) {
-                return@withContext false
-            }
-
-            val cleanClassKey = userClass.lowercase().replace(" ", "")
-            val lastUpdateKey = "$KEY_LAST_TIMETABLE_UPDATE_PREFIX$cleanClassKey"
-            val lastHashKey = "$KEY_LAST_TIMETABLE_HASH_PREFIX$cleanClassKey"
-
-            val previousTimestamp = PlatformStorage.getString(lastUpdateKey)?.toLongOrNull() ?: 0L
-            val previousHash = PlatformStorage.getString(lastHashKey) ?: ""
-
-            val fetchRes = BackendApiClient.fetchTimetable(userClass)
-            var dto = fetchRes.getOrNull()
-
-            // Fallback für führende Nullen (z. B. 09AR <-> 9AR)
-            if (dto == null || dto.days.isEmpty()) {
-                val altClass = when {
-                    userClass.startsWith("0") && userClass.length > 1 && userClass[1].isDigit() -> userClass.substring(1)
-                    userClass.isNotEmpty() && userClass[0].isDigit() -> "0$userClass"
-                    else -> userClass
+                // Falls das Update für eine andere Klasse bestimmt war (z. B. 08AR != 09AR), ignorieren
+                if (targetClass != null && !isClassMatching(targetClass, userClass)) {
+                    return@withLock false
                 }
-                if (altClass != userClass) {
-                    val altRes = BackendApiClient.fetchTimetable(altClass)
-                    if (altRes.isSuccess && altRes.getOrNull()?.days?.isNotEmpty() == true) {
-                        dto = altRes.getOrNull()
+
+                val cleanClassKey = userClass.lowercase().replace(" ", "")
+                val lastUpdateKey = "$KEY_LAST_TIMETABLE_UPDATE_PREFIX$cleanClassKey"
+                val lastHashKey = "$KEY_LAST_TIMETABLE_HASH_PREFIX$cleanClassKey"
+
+                val previousHash = PlatformStorage.getString(lastHashKey) ?: ""
+
+                val fetchRes = BackendApiClient.fetchTimetable(userClass)
+                var dto = fetchRes.getOrNull()
+
+                // Fallback für führende Nullen (z. B. 09AR <-> 9AR)
+                if (dto == null || dto.days.isEmpty()) {
+                    val altClass = when {
+                        userClass.startsWith("0") && userClass.length > 1 && userClass[1].isDigit() -> userClass.substring(1)
+                        userClass.isNotEmpty() && userClass[0].isDigit() -> "0$userClass"
+                        else -> userClass
+                    }
+                    if (altClass != userClass) {
+                        val altRes = BackendApiClient.fetchTimetable(altClass)
+                        if (altRes.isSuccess && altRes.getOrNull()?.days?.isNotEmpty() == true) {
+                            dto = altRes.getOrNull()
+                        }
                     }
                 }
-            }
 
-            if (dto == null || dto.days.isEmpty()) {
-                return@withContext false
-            }
+                if (dto == null || dto.days.isEmpty()) {
+                    return@withLock false
+                }
 
-            // Berechne einen inhaltlichen Fingerabdruck der Stunden
-            val currentHash = computeTimetableHash(dto)
-            val isNewerTimestamp = dto.lastUpdated > 0L && dto.lastUpdated > previousTimestamp
-            val isContentChanged = previousHash.isNotBlank() && currentHash != previousHash
+                // Berechne einen stabilen, sortierten Fingerabdruck der Stunden
+                val currentHash = computeTimetableHash(dto)
+                val isContentChanged = previousHash.isNotBlank() && currentHash != previousHash
 
-            // Aktualisiere das lokale Repository und den Cache
-            TimetableRepository.applyTimetableDto(dto)
-            try {
-                val jsonStr = kotlinx.serialization.json.Json.encodeToString(ClassTimetableDto.serializer(), dto)
-                val classKey = "cached_timetable_dto_$cleanClassKey"
-                PlatformStorage.setString(classKey, jsonStr)
-                PlatformStorage.setString("cached_timetable_dto", jsonStr)
-            } catch (_: Throwable) {}
+                // Aktualisiere das lokale Repository und den Cache
+                TimetableRepository.applyTimetableDto(dto)
+                try {
+                    val jsonStr = kotlinx.serialization.json.Json.encodeToString(ClassTimetableDto.serializer(), dto)
+                    val classKey = "cached_timetable_dto_$cleanClassKey"
+                    PlatformStorage.setString(classKey, jsonStr)
+                    PlatformStorage.setString("cached_timetable_dto", jsonStr)
+                } catch (_: Throwable) {}
 
-            PlatformStorage.setString(lastUpdateKey, dto.lastUpdated.toString())
-            PlatformStorage.setString(lastHashKey, currentHash)
+                PlatformStorage.setString(lastUpdateKey, dto.lastUpdated.toString())
+                PlatformStorage.setString(lastHashKey, currentHash)
 
-            _timetableUpdatedEvents.tryEmit(userClass)
+                _timetableUpdatedEvents.tryEmit(userClass)
 
-            // Benachrichtigen, wenn ein Update vorliegt:
-            // Entweder neuer Zeitstempel oder geänderter Inhalt
-            val shouldNotify = notifyIfChanged && (previousTimestamp > 0L || previousHash.isNotBlank()) && (isNewerTimestamp || isContentChanged)
+                // Nur benachrichtigen, wenn sich der tatsächliche Stundenplan-Inhalt geändert hat
+                // (ein bloßes Aktualisieren des Server-Zeitstempels ohne Inhaltsänderung löst keine Meldung aus).
+                val shouldNotify = notifyIfChanged && isContentChanged
 
-            if (shouldNotify) {
-                val validPeriod = if (dto.validFor.isNotBlank()) "Gültig ab: ${dto.validFor}" else "Aktuelles Schuljahr"
-                PlatformNotifier.sendTimetableNotification(
-                    title = "Neuer Stundenplan verfügbar! 📅",
-                    summary = "Der Stundenplan für Klasse $userClass wurde aktualisiert.",
-                    details = listOf(
-                        "Klasse: $userClass",
-                        validPeriod,
-                        "Tippe hier, um deinen neuen Stundenplan zu öffnen."
+                if (shouldNotify) {
+                    val validPeriod = if (dto.validFor.isNotBlank()) "Gültig ab: ${dto.validFor}" else "Aktuelles Schuljahr"
+                    PlatformNotifier.sendTimetableNotification(
+                        title = "Neuer Stundenplan verfügbar! 📅",
+                        summary = "Der Stundenplan für Klasse $userClass wurde aktualisiert.",
+                        details = listOf(
+                            "Klasse: $userClass",
+                            validPeriod,
+                            "Tippe hier, um deinen neuen Stundenplan zu öffnen."
+                        )
                     )
-                )
-                de.kjltowinkler.msapp.data.notifications.NotificationRepository.addNotification(
-                    title = "Neuer Stundenplan verfügbar! 📅",
-                    message = "Der Stundenplan für Klasse $userClass wurde aktualisiert.\n$validPeriod",
-                    type = de.kjltowinkler.msapp.data.notifications.NotificationType.TIMETABLE
-                )
-            }
+                    de.kjltowinkler.msapp.data.notifications.NotificationRepository.addNotification(
+                        title = "Neuer Stundenplan verfügbar! 📅",
+                        message = "Der Stundenplan für Klasse $userClass wurde aktualisiert.\n$validPeriod",
+                        type = de.kjltowinkler.msapp.data.notifications.NotificationType.TIMETABLE
+                    )
+                }
 
-            return@withContext (isNewerTimestamp || isContentChanged)
-        } catch (e: Throwable) {
-            if (e is CancellationException) throw e
-            false
+                return@withLock isContentChanged
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
+                false
+            }
         }
     }
 
@@ -153,8 +156,16 @@ object TimetableSyncManager {
     }
 
     private fun computeTimetableHash(dto: ClassTimetableDto): String {
-        return dto.days.entries.sortedBy { it.key }.joinToString(";") { (day, lessons) ->
-            "$day:" + lessons.joinToString(",") { "${it.periodNumber}-${it.subject}-${it.room}-${it.teacherCode}" }
-        }
+        return dto.days.entries
+            .sortedBy { it.key.trim().lowercase() }
+            .joinToString(";") { (day, lessons) ->
+                val dayKey = day.trim().lowercase()
+                val sortedLessons = lessons.sortedWith(
+                    compareBy({ it.periodNumber }, { it.subject.trim().lowercase() })
+                )
+                "$dayKey:" + sortedLessons.joinToString(",") {
+                    "${it.periodNumber}-${it.subject.trim().lowercase()}-${it.room.trim().lowercase()}-${it.teacherCode.trim().lowercase()}"
+                }
+            }
     }
 }

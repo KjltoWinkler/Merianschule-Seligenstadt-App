@@ -90,6 +90,20 @@ fun Route.userRoutes() {
                 call.respond(HttpStatusCode.OK, courses)
             }
 
+            // GET /api/user/courses/catalog (vom Admin gepflegte Kurse & Zeitpläne für die Klasse des Nutzers)
+            get("/courses/catalog") {
+                val principal = call.principal<JWTPrincipal>()
+                val userId = principal?.payload?.getClaim("userId")?.asString()
+                if (userId == null) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Nicht autorisiert."))
+                    return@get
+                }
+                val user = UserRepository.findById(userId)
+                val className = call.request.queryParameters["className"] ?: user?.className ?: ""
+                val catalog = CourseServerRepository.getCatalogCoursesForClass(className)
+                call.respond(HttpStatusCode.OK, catalog)
+            }
+
             // PUT /api/user/courses
             put("/courses") {
                 val principal = call.principal<JWTPrincipal>()

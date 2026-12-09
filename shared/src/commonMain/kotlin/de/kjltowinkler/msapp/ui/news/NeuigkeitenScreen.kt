@@ -81,11 +81,12 @@ fun NeuigkeitenScreen(
         label = "articles_skeleton_transition"
     ) { isSkeleton ->
         if (isSkeleton) {
-            ArticlesSkeletonScreen(
-                onBackClicked = onBackClicked,
-                modifier = modifier,
-                useMaterialYou = useMaterialYou
-            )
+            Box(
+                modifier = modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                de.kjltowinkler.msapp.ui.components.AppLoadingIndicator()
+            }
         } else {
             val isTeacherOrAdmin = remember {
                 val role = BackendApiClient.currentUser?.role?.uppercase()

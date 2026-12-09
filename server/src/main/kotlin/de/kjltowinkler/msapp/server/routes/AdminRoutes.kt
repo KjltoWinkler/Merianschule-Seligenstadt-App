@@ -33,6 +33,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -47,7 +48,13 @@ data class AdminCreateUserRequest(
     val schoolType: String = "Realschule",
     val classTeacher: String = "Hr. Thomas",
     val studentId: String = "",
-    val role: String = "USER"
+    val role: String = "USER",
+    val courseIds: List<String> = emptyList()
+)
+
+@Serializable
+data class AdminUserCoursesRequest(
+    val courseIds: List<String> = emptyList()
 )
 
 @Serializable
@@ -153,6 +160,12 @@ fun Route.adminRoutes() {
                         hasCustomPassword = false,
                         studentId = req.studentId
                     )
+                    if (req.courseIds.isNotEmpty()) {
+                        de.kjltowinkler.msapp.server.repository.CourseServerRepository.assignCatalogCoursesToUser(
+                            userId = user.id,
+                            courseIds = req.courseIds
+                        )
+                    }
                     call.respond(HttpStatusCode.Created, user.toDto())
                 } catch (e: IllegalArgumentException) {
                     call.respond(HttpStatusCode.Conflict, SimpleApiResponse(false, e.message ?: "Benutzer existiert bereits."))
@@ -761,6 +774,92 @@ fun Route.adminRoutes() {
                 } else {
                     call.respond(HttpStatusCode.NotFound, SimpleApiResponse(false, "Klausurtermin nicht gefunden."))
                 }
+            }
+        }
+
+        // Kurs-Verwaltung (Kurse mit Zeitplänen, WPU, A/B-Woche) & Kurs-Zuweisung pro Nutzer
+        route("/courses") {
+            get {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@get
+                }
+                val list = de.kjltowinkler.msapp.server.repository.CourseServerRepository.getAllCatalogCourses()
+                call.respond(HttpStatusCode.OK, list)
+            }
+
+            post {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@post
+                }
+                val item = runCatching {
+                    call.receive<de.kjltowinkler.msapp.data.courses.SchoolCourseCatalogItem>()
+                }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Kursdaten: ${it.message}"))
+                    return@post
+                }
+                if (item.subject.isBlank() && item.name.isBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Fach oder Kursname ist erforderlich."))
+                    return@post
+                }
+                val saved = de.kjltowinkler.msapp.server.repository.CourseServerRepository.upsertCatalogCourse(item)
+                call.respond(HttpStatusCode.OK, saved)
+            }
+
+            delete("/{id}") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@delete
+                }
+                val id = call.parameters["id"]
+                if (id.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Kurs-ID fehlt."))
+                    return@delete
+                }
+                val deleted = de.kjltowinkler.msapp.server.repository.CourseServerRepository.deleteCatalogCourse(id)
+                if (deleted) {
+                    call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Kurs gelöscht."))
+                } else {
+                    call.respond(HttpStatusCode.NotFound, SimpleApiResponse(false, "Kurs nicht gefunden."))
+                }
+            }
+        }
+
+        route("/users/{id}/courses") {
+            get {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@get
+                }
+                val userId = call.parameters["id"]
+                if (userId.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzer-ID fehlt."))
+                    return@get
+                }
+                val courses = de.kjltowinkler.msapp.server.repository.CourseServerRepository.getUserCourses(userId)
+                call.respond(HttpStatusCode.OK, courses)
+            }
+
+            put {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@put
+                }
+                val userId = call.parameters["id"]
+                if (userId.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzer-ID fehlt."))
+                    return@put
+                }
+                val req = runCatching { call.receive<AdminUserCoursesRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Kurszuordnung."))
+                    return@put
+                }
+                val assigned = de.kjltowinkler.msapp.server.repository.CourseServerRepository.assignCatalogCoursesToUser(
+                    userId = userId,
+                    courseIds = req.courseIds
+                )
+                call.respond(HttpStatusCode.OK, assigned)
             }
         }
 

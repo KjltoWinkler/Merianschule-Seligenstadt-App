@@ -441,6 +441,19 @@ object BackendApiClient {
     // KURSE & FÄCHER
     // ==========================================
 
+    suspend fun fetchCourseCatalog(): Result<List<de.kjltowinkler.msapp.data.courses.SchoolCourseCatalogItem>> = runCatching {
+        val token = authToken ?: error("Nicht angemeldet")
+        val response = client.get("$serverUrl/api/user/courses/catalog") {
+            header("Authorization", "Bearer $token")
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<List<de.kjltowinkler.msapp.data.courses.SchoolCourseCatalogItem>>(body)
+        } else {
+            error("Kurskatalog konnte nicht geladen werden")
+        }
+    }
+
     suspend fun fetchUserCourses(): Result<List<de.kjltowinkler.msapp.data.courses.UserCourse>> = runCatching {
         val token = authToken ?: error("Nicht angemeldet")
         val response = client.get("$serverUrl/api/user/courses") {

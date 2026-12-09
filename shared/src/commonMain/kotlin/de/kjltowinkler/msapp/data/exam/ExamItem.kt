@@ -31,6 +31,8 @@ data class ExamItem(
     val grade: String = "",
     val isClassExam: Boolean = false,
     val targetClass: String = "",
+    val targetCourseId: String = "",
+    val targetCourseName: String = "",
     val creatorName: String = "",
     val reminderDaysBefore: Int = 3,
     val isStarred: Boolean = false,
@@ -48,6 +50,8 @@ data class SchoolExamItem(
     val time: String = "",
     val room: String = "",
     val targetClass: String = "09AR",
+    val targetCourseId: String = "",
+    val targetCourseName: String = "",
     val creatorName: String = "Lehrkraft",
     val updatedAt: Long = 0L
 )
@@ -66,6 +70,8 @@ fun SchoolExamItem.toExamItem(
     grade = grade,
     isClassExam = true,
     targetClass = targetClass,
+    targetCourseId = targetCourseId,
+    targetCourseName = targetCourseName,
     creatorName = creatorName,
     reminderDaysBefore = reminderDaysBefore,
     updatedAt = updatedAt

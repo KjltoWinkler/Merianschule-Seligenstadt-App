@@ -130,6 +130,11 @@ object SettingsRepository {
         updateSettings(settings.copy(schoolWay = config))
     }
 
+    fun updateCoursesSetupCompleted(completed: Boolean) {
+        if (settings.coursesSetupCompleted == completed) return
+        updateSettings(settings.copy(coursesSetupCompleted = completed))
+    }
+
     /**
      * Lädt die Einstellungen vom Backend und aktualisiert den lokalen Speicher,
      * falls das Backend neuere Daten hat.

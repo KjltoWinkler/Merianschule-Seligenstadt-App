@@ -37,6 +37,8 @@ object ExamServerRepository {
         time = rs.getString("time") ?: "",
         room = rs.getString("room") ?: "",
         targetClass = rs.getString("target_class") ?: "09AR",
+        targetCourseId = runCatching { rs.getString("target_course_id") }.getOrNull().orEmpty(),
+        targetCourseName = runCatching { rs.getString("target_course_name") }.getOrNull().orEmpty(),
         creatorName = rs.getString("creator_name") ?: "Lehrkraft",
         updatedAt = rs.getLong("updated_at")
     )
@@ -102,8 +104,8 @@ object ExamServerRepository {
 
         val sql = """
             INSERT INTO school_exams (
-                id, subject, title, description, date, time, room, target_class, creator_name, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                id, subject, title, description, date, time, room, target_class, target_course_id, target_course_name, creator_name, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 subject = excluded.subject,
                 title = excluded.title,
@@ -112,6 +114,8 @@ object ExamServerRepository {
                 time = excluded.time,
                 room = excluded.room,
                 target_class = excluded.target_class,
+                target_course_id = excluded.target_course_id,
+                target_course_name = excluded.target_course_name,
                 creator_name = excluded.creator_name,
                 updated_at = excluded.updated_at;
         """.trimIndent()
@@ -125,8 +129,10 @@ object ExamServerRepository {
             stmt.setString(6, exam.time.trim())
             stmt.setString(7, exam.room.trim())
             stmt.setString(8, targetClass)
-            stmt.setString(9, creatorName)
-            stmt.setLong(10, now)
+            stmt.setString(9, exam.targetCourseId.trim())
+            stmt.setString(10, exam.targetCourseName.trim())
+            stmt.setString(11, creatorName)
+            stmt.setLong(12, now)
             stmt.executeUpdate()
         }
 

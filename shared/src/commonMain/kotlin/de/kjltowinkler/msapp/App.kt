@@ -56,6 +56,9 @@ object AppRoutes {
     const val LOGIN_PASSWORD = "login_password"
     const val LOGIN_READY = "login_ready"
 
+    // Kurs-Einrichtung (falls noch nicht abgeschlossen)
+    const val COURSE_SETUP = "course_setup"
+
     // Hauptseite
     const val HOME = "home"
 
@@ -553,6 +556,8 @@ fun App() {
                                 val targetRoute = if (BackendApiClient.isLoggedIn) {
                                     if (BackendApiClient.currentUser?.hasCustomPassword == false) {
                                         AppRoutes.NEW_PASSWORD
+                                    } else if (!de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.coursesSetupCompleted) {
+                                        AppRoutes.COURSE_SETUP
                                     } else {
                                         AppRoutes.HOME
                                     }
@@ -922,8 +927,12 @@ fun App() {
                     gradeAndSchoolType = "Klasse ${currentAccount.className} • ${currentAccount.schoolType}",
                     schoolName = "Merianschule-Seligenstadt",
                     onFinishClicked = {
-                        // Onboarding vollständig abgeschlossen -> Hauptscreen
-                        navController.navigate(AppRoutes.HOME) {
+                        val nextRoute = if (!de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.coursesSetupCompleted) {
+                            AppRoutes.COURSE_SETUP
+                        } else {
+                            AppRoutes.HOME
+                        }
+                        navController.navigate(nextRoute) {
                             popUpTo(initialRoute) { inclusive = true }
                         }
                     }
@@ -1030,7 +1039,25 @@ fun App() {
                     gradeAndSchoolType = "Klasse ${currentAccount.className} • ${currentAccount.schoolType}",
                     schoolName = "Merianschule-Seligenstadt",
                     onNextClicked = {
-                        // Weiter zum Hauptscreen
+                        val nextRoute = if (!de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.coursesSetupCompleted) {
+                            AppRoutes.COURSE_SETUP
+                        } else {
+                            AppRoutes.HOME
+                        }
+                        navController.navigate(nextRoute) {
+                            popUpTo(initialRoute) { inclusive = true }
+                        }
+                    }
+                )
+            }
+
+            composable(AppRoutes.COURSE_SETUP) {
+                de.kjltowinkler.msapp.ui.onboarding.OnboardingCourseSetupScreen(
+                    userClassName = currentAccount.className,
+                    onBackClicked = {
+                        navController.popBackStack()
+                    },
+                    onCompleted = {
                         navController.navigate(AppRoutes.HOME) {
                             popUpTo(initialRoute) { inclusive = true }
                         }

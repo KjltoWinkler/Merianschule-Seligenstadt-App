@@ -170,27 +170,13 @@ fun DesktopStartseiteDashboard(
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
                 if (isNewsLoading && newsList.isEmpty()) {
-                    val shimmerBrush = de.kjltowinkler.msapp.ui.news.rememberArticlesShimmerBrush(useMaterialYou = false)
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(220.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(shimmerBrush)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(0.5f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(shimmerBrush)
-                        )
+                        de.kjltowinkler.msapp.ui.components.AppLoadingIndicator()
                     }
                 } else {
                     de.kjltowinkler.msapp.ui.home.StartseiteCarousel(

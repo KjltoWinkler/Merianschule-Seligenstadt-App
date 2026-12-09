@@ -2,6 +2,8 @@ package de.kjltowinkler.msapp.ui.exams
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -10,8 +12,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Shape
@@ -48,8 +55,11 @@ import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
 import de.kjltowinkler.msapp.theme.screenCardContainerColor
 import de.kjltowinkler.msapp.ui.components.AppSnackbarManager
 import de.kjltowinkler.msapp.ui.components.InfinitePagerHelper
+import de.kjltowinkler.msapp.ui.components.ReorderTabsBottomSheet
 import de.kjltowinkler.msapp.ui.components.TabCountBadge
 import de.kjltowinkler.msapp.ui.components.handCursor
+import de.kjltowinkler.msapp.ui.components.loadEnumTabOrder
+import de.kjltowinkler.msapp.ui.components.saveEnumTabOrder
 import de.kjltowinkler.msapp.util.PlatformNetworkMonitor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,9 +67,7 @@ import merianschuleseligenstadtapp.shared.generated.resources.*
 import org.jetbrains.compose.resources.painterResource
 
 enum class ExamFilter(val label: String) {
-    UPCOMING("Anstehend"),
     ALL("Alle"),
-    CLASS_EXAMS("Klassenarbeiten"),
     GRADED_OR_PAST("Vergangen / Benotet"),
     ARCHIVED("Archiv")
 }
@@ -68,6 +76,10 @@ enum class ExamFilter(val label: String) {
 private fun SwipeableExamItem(
     exam: ExamItem,
     cardShape: Shape,
+    allowArchive: Boolean = false,
+    gradeEffectSentiment: GradeSentiment? = null,
+    gradeEffectTriggerKey: Long = 0L,
+    onGradeEffectFinished: () -> Unit = {},
     onRequestDelete: (ExamItem) -> Unit,
     onRequestArchive: (ExamItem) -> Unit,
     onRequestUnarchive: (ExamItem) -> Unit,
@@ -102,6 +114,7 @@ private fun SwipeableExamItem(
     )
 
     val leftAction = if (exam.isArchived) unarchiveAction else archiveAction
+    val isProtectedAdminExam = exam.isClassExam || exam.id.startsWith("school_exam_")
 
     de.kjltowinkler.msapp.ui.components.SwipeRevealItem(
         itemKey = exam.id,
@@ -111,6 +124,8 @@ private fun SwipeableExamItem(
         iconContentDescription = leftAction.contentDescription,
         onAction = leftAction.onAction,
         animateOutOnAction = leftAction.animateOut,
+        enableStartToEnd = !isProtectedAdminExam,
+        enableEndToStart = !isProtectedAdminExam || exam.isArchived || allowArchive,
         startToEndAction = deleteAction,
         endToStartAction = leftAction,
         modifier = modifier
@@ -118,12 +133,18 @@ private fun SwipeableExamItem(
             .padding(bottom = 3.dp),
         onDragActiveChange = onDragActiveChange
     ) {
-        ExamItemCard(
-            exam = exam,
-            shape = cardShape,
-            onClick = onItemClick,
-            onQuickGrade = onQuickGrade
-        )
+        ExamCardGradeEffect(
+            sentiment = gradeEffectSentiment,
+            triggerKey = gradeEffectTriggerKey,
+            onFinished = onGradeEffectFinished
+        ) {
+            ExamItemCard(
+                exam = exam,
+                shape = cardShape,
+                onClick = onItemClick,
+                onQuickGrade = onQuickGrade
+            )
+        }
     }
 }
 
@@ -141,13 +162,15 @@ fun ExamsScreen(
     onEditExamClicked: ((ExamItem) -> Unit)? = null
 ) {
     val allExams = ExamsRepository.exams
-    val options = ExamFilter.entries
+    var options by remember { mutableStateOf(loadEnumTabOrder("exam_tab_order", ExamFilter.entries)) }
+    var showReorderTabsSheet by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val pagerState = rememberPagerState(
         initialPage = InfinitePagerHelper.initialVirtualPage(options.size),
         pageCount = { InfinitePagerHelper.virtualPageCount(options.size) }
     )
     val currentRealPage = InfinitePagerHelper.realIndex(pagerState.currentPage, options.size)
-    val tabScrollState = rememberScrollState()
+    val tabListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val pullToRefreshState = rememberPullToRefreshState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -160,6 +183,45 @@ fun ExamsScreen(
     var showCreateEditor by remember { mutableStateOf(false) }
     var gradeDialogExam by remember { mutableStateOf<ExamItem?>(null) }
     var deleteDialogExam by remember { mutableStateOf<ExamItem?>(null) }
+    var celebrationEvent by remember { mutableStateOf<ExamCelebrationEvent?>(null) }
+    var celebrationCounter by remember { mutableLongStateOf(1L) }
+    var gradeEffectExamId by remember { mutableStateOf<String?>(null) }
+    var gradeEffectSentiment by remember { mutableStateOf<GradeSentiment?>(null) }
+    var gradeEffectCounter by remember { mutableLongStateOf(0L) }
+
+    val triggerGradeEffect: (String, String) -> Unit = { examId, enteredGrade ->
+        gradeEffectExamId = examId
+        gradeEffectSentiment = evaluateGradeSentiment(enteredGrade)
+        gradeEffectCounter++
+        if (currentRealPage == options.indexOf(ExamFilter.ALL)) {
+            val targetIdx = options.indexOf(ExamFilter.GRADED_OR_PAST)
+            if (targetIdx >= 0) {
+                coroutineScope.launch {
+                    pagerState.animateScrollToPage(
+                        InfinitePagerHelper.nearestVirtualTarget(
+                            pagerState.currentPage,
+                            targetIdx,
+                            options.size
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(allExams.toList()) {
+        if (celebrationEvent == null) {
+            val todayIso = getTodayDate().toIsoString()
+            val survived = consumeNewlySurvivedExamEvent(
+                exams = allExams,
+                todayIso = todayIso,
+                eventId = celebrationCounter++
+            )
+            if (survived != null) {
+                celebrationEvent = survived
+            }
+        }
+    }
 
     LaunchedEffect(externalAddTrigger) {
         if (externalAddTrigger > 0) {
@@ -170,11 +232,7 @@ fun ExamsScreen(
     // Scrollt die Tab-Leiste automatisch mit, wenn zwischen den Tabs geswiped wird
     LaunchedEffect(currentRealPage) {
         draggingItemIds.clear()
-        if (tabScrollState.maxValue > 0) {
-            val fraction = currentRealPage.toFloat() / (options.size - 1).coerceAtLeast(1)
-            val targetScroll = (fraction * tabScrollState.maxValue).toInt()
-            tabScrollState.animateScrollTo(targetScroll)
-        }
+        tabListState.animateScrollToItem(currentRealPage)
     }
 
     val onRefresh: () -> Unit = {
@@ -201,63 +259,89 @@ fun ExamsScreen(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // --- 1. BUTTON GROUP IN EINER REIHE (wie im Vertretungsplan) ---
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(tabScrollState)
-                    .padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp),
+            // --- 1. BUTTON GROUP IN EINER REIHE (mit Reorder-Animation wie im Vertretungsplan) ---
+            val todayIsoForTabs = remember { getTodayDate().toIsoString() }
+            LazyRow(
+                state = tabListState,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val todayIsoForTabs = remember { getTodayDate().toIsoString() }
-                options.forEachIndexed { index, filter ->
+                itemsIndexed(
+                    items = options,
+                    key = { _, filter -> filter.name }
+                ) { index, filter ->
                     val count = when (filter) {
-                        ExamFilter.UPCOMING -> allExams.count { !it.isArchived && (it.date.isBlank() || it.date >= todayIsoForTabs) }
-                        ExamFilter.ALL -> allExams.count { !it.isArchived }
-                        ExamFilter.CLASS_EXAMS -> allExams.count { !it.isArchived && it.isClassExam }
+                        ExamFilter.ALL -> allExams.count { !it.isArchived && it.grade.isBlank() }
                         ExamFilter.GRADED_OR_PAST -> allExams.count {
                             !it.isArchived && (it.grade.isNotBlank() || (it.date.isNotBlank() && it.date < todayIsoForTabs))
                         }
                         ExamFilter.ARCHIVED -> allExams.count { it.isArchived }
                     }
-                    ToggleButton(
-                        checked = currentRealPage == index,
-                        onCheckedChange = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(
-                                    InfinitePagerHelper.nearestVirtualTarget(
-                                        pagerState.currentPage,
-                                        index,
-                                        options.size
-                                    )
-                                )
-                            }
-                        },
-                        shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
+                    val tabInteractionSource = remember(filter) { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
-                            .handCursor()
-                            .semantics { role = Role.RadioButton },
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = filter.label,
-                                softWrap = false
-                            )
-                            if (count > 0) {
-                                TabCountBadge(
-                                    count = count,
-                                    isSelected = currentRealPage == index
+                            .wrapContentSize()
+                            .animateItem(
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
                                 )
+                            )
+                    ) {
+                        ToggleButton(
+                            interactionSource = tabInteractionSource,
+                            checked = currentRealPage == index,
+                            onCheckedChange = {},
+                            shapes = when (index) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            },
+                            modifier = Modifier.handCursor(),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = filter.label,
+                                    softWrap = false
+                                )
+                                if (count > 0) {
+                                    TabCountBadge(
+                                        count = count,
+                                        isSelected = currentRealPage == index
+                                    )
+                                }
                             }
                         }
+
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .combinedClickable(
+                                    interactionSource = tabInteractionSource,
+                                    indication = null,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(
+                                                InfinitePagerHelper.nearestVirtualTarget(
+                                                    pagerState.currentPage,
+                                                    index,
+                                                    options.size
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showReorderTabsSheet = true
+                                    }
+                                )
+                                .semantics { role = Role.RadioButton }
+                        )
                     }
                 }
             }
@@ -290,9 +374,7 @@ fun ExamsScreen(
 
                     val examsForTab = remember(allExams.toList(), pageFilter, todayIso) {
                         when (pageFilter) {
-                            ExamFilter.UPCOMING -> allExams.filter { !it.isArchived && (it.date.isBlank() || it.date >= todayIso) }
-                            ExamFilter.ALL -> allExams.filter { !it.isArchived }
-                            ExamFilter.CLASS_EXAMS -> allExams.filter { !it.isArchived && it.isClassExam }
+                            ExamFilter.ALL -> allExams.filter { !it.isArchived && it.grade.isBlank() }
                             ExamFilter.GRADED_OR_PAST -> allExams.filter {
                                 !it.isArchived && (it.grade.isNotBlank() || (it.date.isNotBlank() && it.date < todayIso))
                             }
@@ -347,20 +429,10 @@ fun ExamsScreen(
                                     }
 
                                     val (emptyGraphic, emptyTitle, emptySubtitle) = when (pageFilter) {
-                                        ExamFilter.UPCOMING -> Triple(
-                                            Res.drawable.klausuren_andere,
-                                            "Noch keine Termine erstellt",
-                                            "Wenn du einen Termin für eine\nKlausur erstellst, wird er dir hier\nangezeigt."
-                                        )
                                         ExamFilter.ALL -> Triple(
                                             Res.drawable.klausuren_andere,
                                             "Keine Klausuren vorhanden",
                                             "Alle deine eigenen Termine sowie\noffizielle Klassenarbeiten erscheinen\nübersichtlich hier."
-                                        )
-                                        ExamFilter.CLASS_EXAMS -> Triple(
-                                            Res.drawable.klausuren_andere,
-                                            "Keine Klassenarbeiten",
-                                            "Offizielle Klausuren und\nKlassenarbeiten deiner Klasse werden\nhier automatisch angezeigt."
                                         )
                                         ExamFilter.GRADED_OR_PAST -> Triple(
                                             Res.drawable.klausuren_alle,
@@ -439,9 +511,19 @@ fun ExamsScreen(
                                     }
 
                                     key(exam.id) {
+                                        val hasGradeEffect = gradeEffectExamId == exam.id
                                         SwipeableExamItem(
                                             exam = exam,
                                             cardShape = cardShape,
+                                            allowArchive = pageFilter == ExamFilter.GRADED_OR_PAST,
+                                            gradeEffectSentiment = if (hasGradeEffect) gradeEffectSentiment else null,
+                                            gradeEffectTriggerKey = if (hasGradeEffect) gradeEffectCounter else 0L,
+                                            onGradeEffectFinished = {
+                                                if (gradeEffectExamId == exam.id) {
+                                                    gradeEffectExamId = null
+                                                    gradeEffectSentiment = null
+                                                }
+                                            },
                                             onDragActiveChange = { dragging ->
                                                 if (dragging) draggingItemIds[exam.id] = true else draggingItemIds.remove(exam.id)
                                             },
@@ -481,7 +563,12 @@ fun ExamsScreen(
                                                     editorTarget = exam
                                                 }
                                             },
-                                            onQuickGrade = { gradeDialogExam = exam }
+                                            onQuickGrade = {
+                                                val d = ExamsRepository.daysUntilExam(exam.date)
+                                                if (d != null && d < 0) {
+                                                    gradeDialogExam = exam
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -521,6 +608,11 @@ fun ExamsScreen(
                 modifier = Modifier.size(26.dp)
             )
         }
+
+        ExamCelebrationOverlay(
+            event = celebrationEvent,
+            onFinished = { celebrationEvent = null }
+        )
     }
 
     if (showCreateEditor) {
@@ -552,6 +644,9 @@ fun ExamsScreen(
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar("Klausurtermin gelöscht", duration = SnackbarDuration.Short)
                 }
+            },
+            onGradeCommitted = { enteredGrade ->
+                triggerGradeEffect(currentExam.id, enteredGrade)
             }
         )
     }
@@ -582,11 +677,12 @@ fun ExamsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        ExamsRepository.updateGrade(target.id, gradeInput)
+                        val trimmed = gradeInput.trim()
+                        val changed = trimmed != target.grade.trim()
+                        ExamsRepository.updateGrade(target.id, trimmed)
                         gradeDialogExam = null
-                        coroutineScope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar("Note gespeichert", duration = SnackbarDuration.Short)
+                        if (changed && trimmed.isNotBlank()) {
+                            triggerGradeEffect(target.id, trimmed)
                         }
                     }
                 ) {
@@ -649,6 +745,50 @@ fun ExamsScreen(
             }
         )
     }
+
+    if (showReorderTabsSheet) {
+        ReorderTabsBottomSheet(
+            currentOrder = options,
+            tabKey = { it.name },
+            tabLabel = { it.label },
+            onOrderChanged = { newOrder ->
+                val currentFilter = options.getOrNull(currentRealPage)
+                options = newOrder
+                saveEnumTabOrder("exam_tab_order", newOrder)
+                if (currentFilter != null) {
+                    val newIndex = newOrder.indexOf(currentFilter)
+                    if (newIndex >= 0) {
+                        coroutineScope.launch {
+                            pagerState.scrollToPage(
+                                InfinitePagerHelper.nearestVirtualTarget(
+                                    pagerState.currentPage,
+                                    newIndex,
+                                    newOrder.size
+                                )
+                            )
+                        }
+                    }
+                }
+            },
+            onDismissRequest = { showReorderTabsSheet = false },
+            onSelectTab = { selectedTab ->
+                showReorderTabsSheet = false
+                val targetIndex = options.indexOf(selectedTab)
+                if (targetIndex >= 0) {
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(
+                            InfinitePagerHelper.nearestVirtualTarget(
+                                pagerState.currentPage,
+                                targetIndex,
+                                options.size
+                            )
+                        )
+                    }
+                }
+            },
+            useMaterialYou = useMaterialYou
+        )
+    }
 }
 
 @Composable
@@ -662,6 +802,8 @@ private fun ExamItemCard(
     val countdownLabel = remember(exam.date) { ExamsRepository.formatCountdownLabel(exam.date) }
     val dateLabel = remember(exam.date) { ExamsRepository.formatShortDate(exam.date) }
     val isUrgent = daysLeft != null && daysLeft in 0..1
+    val primaryTextColor = MaterialTheme.colorScheme.onSurface
+    val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Card(
         modifier = Modifier
@@ -680,28 +822,28 @@ private fun ExamItemCard(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
-            // Zeile 1: Kopfzeile (Klasse - Fach) & Countdown-Badge oben rechts (wie im Stundenplan)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                val headerTitle = buildString {
-                    if (exam.targetClass.isNotBlank()) {
-                        append("${exam.targetClass} - ")
+                // Zeile 1: Kopfzeile (Klasse - Fach) & Countdown-Badge oben rechts (wie im Stundenplan)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val headerTitle = buildString {
+                        if (exam.targetClass.isNotBlank()) {
+                            append("${exam.targetClass} - ")
+                        }
+                        append(exam.subject.ifBlank { exam.title })
                     }
-                    append(exam.subject.ifBlank { exam.title })
-                }
-                Text(
-                    text = headerTitle,
-                    fontFamily = getQuicksandFontFamily(),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+                    Text(
+                        text = headerTitle,
+                        fontFamily = getQuicksandFontFamily(),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Normal,
+                        color = primaryTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
 
                 Spacer(modifier = Modifier.width(8.dp))
 
@@ -782,7 +924,7 @@ private fun ExamItemCard(
                 text = detailsText,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = primaryTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -809,7 +951,7 @@ private fun ExamItemCard(
                         text = metaText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = secondaryTextColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)

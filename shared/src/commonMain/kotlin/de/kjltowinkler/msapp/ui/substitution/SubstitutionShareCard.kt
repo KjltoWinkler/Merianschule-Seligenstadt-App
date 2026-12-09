@@ -129,6 +129,20 @@ fun SubstitutionShareCard(
         Column(
             modifier = Modifier.fillMaxWidth()
         ) {
+            val shareBanner = de.kjltowinkler.msapp.ui.components.rememberSubstitutionIllustrationDrawable(
+                entry.type,
+                entry.subject,
+                de.kjltowinkler.msapp.data.timetable.TimetableRepository.resolveSubjectName(entry.subject)
+            )
+            if (shareBanner != null) {
+                de.kjltowinkler.msapp.ui.components.DetailHeaderBanner(
+                    drawable = shareBanner,
+                    sheetBackgroundColor = Color(0xFF182219),
+                    height = 112.dp,
+                    modifier = Modifier.padding(bottom = 14.dp)
+                )
+            }
+
             // --- HEADER: Branding & Status Badge ---
             Row(
                 modifier = Modifier.fillMaxWidth(),

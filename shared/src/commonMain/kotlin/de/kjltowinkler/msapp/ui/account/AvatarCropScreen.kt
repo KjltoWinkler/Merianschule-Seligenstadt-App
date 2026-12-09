@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -75,6 +76,8 @@ fun AvatarCropScreen(
     var isInteracting by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
 
+    val screenBg = Color(0xFF0E1113)
+
     Dialog(
         onDismissRequest = {
             if (!isProcessing) onDismissRequest()
@@ -87,7 +90,7 @@ fun AvatarCropScreen(
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = Color(0xFF0F1410)
+            color = screenBg
         ) {
             Column(
                 modifier = Modifier
@@ -170,6 +173,7 @@ fun AvatarCropScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .clipToBounds()
                         .onSizeChanged { viewportSize = it },
                     contentAlignment = Alignment.Center
                 ) {
@@ -202,8 +206,10 @@ fun AvatarCropScreen(
                         panX = panX.coerceIn(-maxPanX, maxPanX)
                         panY = panY.coerceIn(-maxPanY, maxPanY)
 
-                        val imgDisplayWidthDp = with(density) { (bmp.width.toFloat() * baseScale * userScale).toDp() }
-                        val imgDisplayHeightDp = with(density) { (bmp.height.toFloat() * baseScale * userScale).toDp() }
+                        // Basisgröße bei userScale = 1f unverzerrt per requiredSize festlegen;
+                        // Zoom erfolgt ausschließlich gleichmäßig über scaleX/scaleY in graphicsLayer.
+                        val baseWidthDp = with(density) { (bmp.width.toFloat() * baseScale).toDp() }
+                        val baseHeightDp = with(density) { (bmp.height.toFloat() * baseScale).toDp() }
 
                         // 1. Das bewegliche Bild
                         Box(
@@ -222,13 +228,15 @@ fun AvatarCropScreen(
                             Image(
                                 bitmap = bmp,
                                 contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier
-                                    .size(
-                                        width = imgDisplayWidthDp,
-                                        height = imgDisplayHeightDp
+                                    .requiredSize(
+                                        width = baseWidthDp,
+                                        height = baseHeightDp
                                     )
                                     .graphicsLayer {
+                                        scaleX = userScale
+                                        scaleY = userScale
                                         translationX = panX
                                         translationY = panY
                                         rotationZ = rotationDegrees.toFloat()
@@ -250,8 +258,8 @@ fun AvatarCropScreen(
                             }
                             val overlayPath = Path.combine(PathOperation.Difference, screenPath, circlePath)
 
-                            // Abgedunkelter Hintergrund außerhalb des Kreises
-                            drawPath(overlayPath, color = Color.Black.copy(alpha = 0.72f))
+                            // Abgedunkelter Hintergrund außerhalb des Kreises (nahtlos zum Screen-Hintergrund)
+                            drawPath(overlayPath, color = screenBg.copy(alpha = 0.78f))
 
                             // Weißer Kreisrahmen
                             drawCircle(
@@ -326,13 +334,19 @@ fun AvatarCropScreen(
                             enabled = !isProcessing,
                             modifier = Modifier
                                 .weight(1f)
+                                .height(48.dp)
                                 .handCursor(),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = Color.White
                             )
                         ) {
-                            Text(text = "Abbrechen", fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "Abbrechen",
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
 
                         Button(
@@ -397,7 +411,8 @@ fun AvatarCropScreen(
                             },
                             enabled = !isProcessing && imageBitmap != null,
                             modifier = Modifier
-                                .weight(1.5f)
+                                .weight(1.2f)
+                                .height(48.dp)
                                 .handCursor(),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -412,8 +427,10 @@ fun AvatarCropScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Zuschneiden...",
+                                    text = "Speichern...",
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     color = if (useMaterialYou) MaterialTheme.colorScheme.onPrimary else Color(0xFF00390E)
                                 )
                             } else {
@@ -425,8 +442,10 @@ fun AvatarCropScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Zuschneiden & Fertig",
+                                    text = "Fertig",
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     color = if (useMaterialYou) MaterialTheme.colorScheme.onPrimary else Color(0xFF00390E)
                                 )
                             }

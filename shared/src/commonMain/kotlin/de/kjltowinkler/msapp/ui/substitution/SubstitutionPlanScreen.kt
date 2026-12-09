@@ -1,10 +1,19 @@
 package de.kjltowinkler.msapp.ui.substitution
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -21,8 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -107,6 +118,190 @@ fun SwipeableSubstitutionItem(
     }
 }
 
+private fun parseSubstitutionPeriodRange(period: String): Pair<Int, Int>? {
+    val nums = Regex("""\d+""").findAll(period).mapNotNull { it.value.toIntOrNull() }.toList()
+    return when {
+        nums.isEmpty() -> null
+        nums.size == 1 -> nums[0] to nums[0]
+        else -> nums[0] to nums[1]
+    }
+}
+
+private fun isEntfallEntry(entry: SubstitutionEntry): Boolean {
+    val t = entry.type.trim().lowercase()
+    return t.contains("entfall") || t.contains("fällt aus") || t.contains("faellt aus")
+}
+
+private fun groupConsecutiveEntfallEntries(entries: List<SubstitutionEntry>): List<List<SubstitutionEntry>> {
+    if (entries.isEmpty()) return emptyList()
+    val groups = mutableListOf<MutableList<SubstitutionEntry>>()
+    for (entry in entries) {
+        val currentGroup = groups.lastOrNull()
+        val prev = currentGroup?.lastOrNull()
+        val prevRange = prev?.let { parseSubstitutionPeriodRange(it.period) }
+        val currRange = parseSubstitutionPeriodRange(entry.period)
+        val shouldMerge = prev != null &&
+            isEntfallEntry(prev) &&
+            isEntfallEntry(entry) &&
+            prev.className.trim().equals(entry.className.trim(), ignoreCase = true) &&
+            prevRange != null &&
+            currRange != null &&
+            currRange.first == prevRange.second + 1
+
+        if (shouldMerge) {
+            currentGroup.add(entry)
+        } else {
+            groups.add(mutableListOf(entry))
+        }
+    }
+    return groups
+}
+
+@Composable
+private fun SubstitutionDayEntriesList(
+    entries: List<SubstitutionEntry>,
+    animateOnDismiss: Boolean,
+    activeHighlightId: String?,
+    onDragActiveChange: (String, Boolean) -> Unit,
+    onDismissed: (SubstitutionEntry) -> Unit,
+    onItemClicked: (SubstitutionEntry) -> Unit
+) {
+    val groups = remember(entries) { groupConsecutiveEntfallEntries(entries) }
+    groups.forEachIndexed { groupIndex, group ->
+        val groupTopRadius = if (groups.size == 1 || groupIndex == 0) 20.dp else 5.dp
+        val groupBottomRadius = if (groups.size == 1 || groupIndex == groups.lastIndex) 20.dp else 5.dp
+
+        if (group.size == 1) {
+            val entry = group.first()
+            key(entry.id) {
+                SwipeableSubstitutionItem(
+                    entry = entry,
+                    cardShape = RoundedCornerShape(
+                        topStart = groupTopRadius,
+                        topEnd = groupTopRadius,
+                        bottomStart = groupBottomRadius,
+                        bottomEnd = groupBottomRadius
+                    ),
+                    animateOnDismiss = animateOnDismiss,
+                    onDragActiveChange = { dragging -> onDragActiveChange(entry.id, dragging) },
+                    onDismissed = onDismissed,
+                    onItemClick = { onItemClicked(entry) },
+                    isHighlighted = entry.id == activeHighlightId
+                )
+            }
+        } else {
+            var draggedEntryIndex by remember(group.map { it.id }) { mutableStateOf<Int?>(null) }
+
+            group.forEachIndexed { entryIndex, entry ->
+                val isDragged = draggedEntryIndex == entryIndex
+                val isAboveDragged = draggedEntryIndex == entryIndex + 1
+                val isBelowDragged = draggedEntryIndex == entryIndex - 1
+
+                val topRadius by animateDpAsState(
+                    targetValue = when {
+                        isDragged -> 20.dp
+                        isBelowDragged -> 16.dp
+                        entryIndex == 0 -> groupTopRadius
+                        else -> 0.dp
+                    },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "EntfallGroupTopRadius"
+                )
+                val bottomRadius by animateDpAsState(
+                    targetValue = when {
+                        isDragged -> 20.dp
+                        isAboveDragged -> 16.dp
+                        entryIndex == group.lastIndex -> groupBottomRadius
+                        else -> 0.dp
+                    },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "EntfallGroupBottomRadius"
+                )
+                val topGap by animateDpAsState(
+                    targetValue = if (isDragged && entryIndex > 0) 8.dp else 0.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "EntfallGroupTopGap"
+                )
+                val bottomGap by animateDpAsState(
+                    targetValue = when {
+                        entryIndex == group.lastIndex -> 3.dp
+                        isDragged -> 8.dp
+                        else -> 0.dp
+                    },
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "EntfallGroupBottomGap"
+                )
+                val itemScale by animateFloatAsState(
+                    targetValue = if (isDragged) 1.015f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "EntfallGroupScale"
+                )
+
+                key(entry.id) {
+                    de.kjltowinkler.msapp.ui.components.SwipeRevealItem(
+                        itemKey = entry.id,
+                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                        iconPainter = painterResource(
+                            if (entry.isMarked) Res.drawable.ic_star_outline else Res.drawable.ic_star_filled
+                        ),
+                        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        iconContentDescription = if (entry.isMarked) "Entmarkieren" else "Markieren",
+                        onAction = { onDismissed(entry) },
+                        animateOutOnAction = animateOnDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = topGap, bottom = bottomGap)
+                            .graphicsLayer {
+                                scaleX = itemScale
+                                scaleY = itemScale
+                            },
+                        onDragActiveChange = { dragging ->
+                            draggedEntryIndex = if (dragging) {
+                                entryIndex
+                            } else if (draggedEntryIndex == entryIndex) {
+                                null
+                            } else {
+                                draggedEntryIndex
+                            }
+                            onDragActiveChange(entry.id, dragging)
+                        }
+                    ) {
+                        SubstitutionItemCard(
+                            entry = entry,
+                            shape = RoundedCornerShape(
+                                topStart = topRadius,
+                                topEnd = topRadius,
+                                bottomStart = bottomRadius,
+                                bottomEnd = bottomRadius
+                            ),
+                            onClick = { onItemClicked(entry) },
+                            onToggleMark = onDismissed,
+                            modifier = Modifier.fillMaxWidth(),
+                            isHighlighted = entry.id == activeHighlightId,
+                            showBottomDivider = entryIndex < group.lastIndex && !isDragged && !isAboveDragged
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 
 private fun formatDayHeader(dateIso: String, fallbackLabel: String, todayIso: String, tomorrowIso: String): String {
     val date = parseIsoDate(dateIso)
@@ -140,13 +335,16 @@ fun SubstitutionPlanScreen(
     highlightEntryId: String? = null,
     onHighlightHandled: () -> Unit = {}
 ) {
-    val options = remember { SubstitutionFilter.entries }
+    var options by remember { mutableStateOf(loadSubstitutionTabOrder()) }
+    var showReorderTabsSheet by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val allTabIndex = remember(options) { options.indexOf(SubstitutionFilter.ALL).coerceAtLeast(0) }
     val pagerState = rememberPagerState(
-        initialPage = de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.initialVirtualPage(options.size),
+        initialPage = de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.initialVirtualPage(options.size) + allTabIndex,
         pageCount = { de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.virtualPageCount(options.size) }
     )
     val currentRealPage = de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.realIndex(pagerState.currentPage, options.size)
-    val tabScrollState = rememberScrollState()
+    val tabListState = rememberLazyListState()
 
     var activeHighlightId by remember { mutableStateOf<String?>(null) }
 
@@ -188,11 +386,7 @@ fun SubstitutionPlanScreen(
     // Nutzt den tatsächlichen ScrollState.maxValue, damit Tab-Breitenunterschiede kein Problem sind.
     LaunchedEffect(currentRealPage) {
         draggingItemIds.clear()
-        if (tabScrollState.maxValue > 0) {
-            val fraction = currentRealPage.toFloat() / (options.size - 1).coerceAtLeast(1)
-            val targetScroll = (fraction * tabScrollState.maxValue).toInt()
-            tabScrollState.animateScrollTo(targetScroll)
-        }
+        tabListState.animateScrollToItem(currentRealPage)
     }
 
     val today = remember { getTodayDate() }
@@ -210,12 +404,12 @@ fun SubstitutionPlanScreen(
                 } else if (target.date == todayIso || target.date.isBlank()) {
                     SubstitutionRepository.isUpcomingFilter = false
                 }
-                if (currentRealPage != 0) {
+                if (currentRealPage != allTabIndex) {
                     try {
                         pagerState.animateScrollToPage(
                             de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.nearestVirtualTarget(
                                 pagerState.currentPage,
-                                0,
+                                allTabIndex,
                                 options.size
                             )
                         )
@@ -398,77 +592,112 @@ fun SubstitutionPlanScreen(
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            // --- 1. BUTTON GROUP IN EINER REIHE (Oben fixiert) ---
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(tabScrollState)
-                    .padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp),
+            // --- 1. BUTTON GROUP IN EINER REIHE (Oben fixiert, mit Reorder-Animation) ---
+            val userClassForTabs = remember { de.kjltowinkler.msapp.data.backend.BackendApiClient.currentUser?.className ?: "09AR" }
+            val currentWeekEntriesForTabs = remember(allEntries, today) {
+                allEntries.filter { it.date.isBlank() || today.isDateInCurrentWeek(it.date) }
+            }
+            val courseFilteredForTabs = remember(currentWeekEntriesForTabs, userClassForTabs, de.kjltowinkler.msapp.data.courses.CourseRepository.courses.size) {
+                currentWeekEntriesForTabs.filter {
+                    de.kjltowinkler.msapp.data.courses.CourseRepository.isEntryRelevant(it, userClassForTabs)
+                }
+            }
+            val switchFilteredForTabs = remember(courseFilteredForTabs, isUpcoming, heuteDate, morgenDate) {
+                if (isUpcoming) {
+                    courseFilteredForTabs.filter { it.date.isNotBlank() && it.date >= morgenDate }
+                } else {
+                    courseFilteredForTabs.filter { it.date == heuteDate || it.date.isBlank() }
+                }
+            }
+            LazyRow(
+                state = tabListState,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val userClassForTabs = remember { de.kjltowinkler.msapp.data.backend.BackendApiClient.currentUser?.className ?: "09AR" }
-                val currentWeekEntriesForTabs = remember(allEntries, today) {
-                    allEntries.filter { it.date.isBlank() || today.isDateInCurrentWeek(it.date) }
-                }
-                val courseFilteredForTabs = remember(currentWeekEntriesForTabs, userClassForTabs, de.kjltowinkler.msapp.data.courses.CourseRepository.courses.size) {
-                    currentWeekEntriesForTabs.filter {
-                        de.kjltowinkler.msapp.data.courses.CourseRepository.isEntryRelevant(it, userClassForTabs)
-                    }
-                }
-                options.forEachIndexed { index, filter ->
+                itemsIndexed(
+                    items = options,
+                    key = { _, filter -> filter.name }
+                ) { index, filter ->
                     val count = when (filter) {
-                        SubstitutionFilter.ALL -> courseFilteredForTabs.size
+                        SubstitutionFilter.ALL -> switchFilteredForTabs.size
                         SubstitutionFilter.MARKED -> currentWeekEntriesForTabs.count { it.isMarked }
-                        SubstitutionFilter.CANCELLATION -> courseFilteredForTabs.count { it.type.equals("Entfall", ignoreCase = true) }
-                        SubstitutionFilter.SUBSTITUTION -> courseFilteredForTabs.count { it.type.equals("Vertretung", ignoreCase = true) }
-                        SubstitutionFilter.RELOCATION -> courseFilteredForTabs.count { it.type.equals("Verlegung", ignoreCase = true) }
+                        SubstitutionFilter.CANCELLATION -> switchFilteredForTabs.count { it.type.equals("Entfall", ignoreCase = true) }
+                        SubstitutionFilter.SUBSTITUTION -> switchFilteredForTabs.count { it.type.equals("Vertretung", ignoreCase = true) }
+                        SubstitutionFilter.RELOCATION -> switchFilteredForTabs.count { it.type.equals("Verlegung", ignoreCase = true) }
                     }
-                    ToggleButton(
-                        checked = currentRealPage == index,
-                        onCheckedChange = {
-                            coroutineScope.launch {
-                                pagerState.animateScrollToPage(
-                                    de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.nearestVirtualTarget(
-                                        pagerState.currentPage,
-                                        index,
-                                        options.size
-                                    )
-                                )
-                            }
-                        },
-                        shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        },
+                    val tabInteractionSource = remember(filter) { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
-                            .handCursor()
-                            .semantics { role = Role.RadioButton },
+                            .wrapContentSize()
+                            .animateItem(
+                                placementSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ToggleButton(
+                            interactionSource = tabInteractionSource,
+                            checked = currentRealPage == index,
+                            onCheckedChange = {},
+                            shapes = when (index) {
+                                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                            },
+                            modifier = Modifier.handCursor(),
                         ) {
-                            if (filter.hasStar) {
-                                Icon(
-                                    painter = painterResource(Res.drawable.ic_star_filled),
-                                    contentDescription = filter.label,
-                                    modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                                )
-                            } else {
-                                Text(
-                                    text = filter.label,
-                                    softWrap = false
-                                )
-                            }
-                            if (count > 0) {
-                                de.kjltowinkler.msapp.ui.components.TabCountBadge(
-                                    count = count,
-                                    isSelected = currentRealPage == index
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (filter.hasStar) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.ic_star_filled),
+                                        contentDescription = filter.label,
+                                        modifier = Modifier.size(ToggleButtonDefaults.IconSize),
+                                    )
+                                } else {
+                                    Text(
+                                        text = filter.label,
+                                        softWrap = false
+                                    )
+                                }
+                                if (count > 0) {
+                                    de.kjltowinkler.msapp.ui.components.TabCountBadge(
+                                        count = count,
+                                        isSelected = currentRealPage == index
+                                    )
+                                }
                             }
                         }
+
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .combinedClickable(
+                                    interactionSource = tabInteractionSource,
+                                    indication = null,
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(
+                                                de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.nearestVirtualTarget(
+                                                    pagerState.currentPage,
+                                                    index,
+                                                    options.size
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showReorderTabsSheet = true
+                                    }
+                                )
+                                .semantics { role = Role.RadioButton }
+                        )
                     }
                 }
             }
@@ -603,26 +832,14 @@ fun SubstitutionPlanScreen(
                                             textAlign = TextAlign.Start
                                         )
 
-                                        entriesForDay.forEachIndexed { index, entry ->
-                                            val cardShape = when {
-                                                entriesForDay.size == 1 -> RoundedCornerShape(20.dp)
-                                                index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-                                                index == entriesForDay.lastIndex -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                                                else -> RoundedCornerShape(5.dp)
-                                            }
-
-                                            key(entry.id) {
-                                                SwipeableSubstitutionItem(
-                                                    entry = entry,
-                                                    cardShape = cardShape,
-                                                    animateOnDismiss = true,
-                                                    onDragActiveChange = { dragging -> onItemDragActiveChange(entry.id, dragging) },
-                                                    onDismissed = onItemDismissed,
-                                                    onItemClick = { onItemClicked(entry) },
-                                                    isHighlighted = entry.id == activeHighlightId
-                                                )
-                                            }
-                                        }
+                                        SubstitutionDayEntriesList(
+                                            entries = entriesForDay,
+                                            animateOnDismiss = true,
+                                            activeHighlightId = activeHighlightId,
+                                            onDragActiveChange = onItemDragActiveChange,
+                                            onDismissed = onItemDismissed,
+                                            onItemClicked = onItemClicked
+                                        )
 
                                         Spacer(modifier = Modifier.height(14.dp))
                                     }
@@ -825,26 +1042,14 @@ fun SubstitutionPlanScreen(
                                             }
                                         }
                                     } else {
-                                        focusEntries.forEachIndexed { index, entry ->
-                                            val cardShape = when {
-                                                focusEntries.size == 1 -> RoundedCornerShape(20.dp)
-                                                index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-                                                index == focusEntries.lastIndex -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                                                else -> RoundedCornerShape(5.dp)
-                                            }
-
-                                            key(entry.id) {
-                                                SwipeableSubstitutionItem(
-                                                    entry = entry,
-                                                    cardShape = cardShape,
-                                                    animateOnDismiss = false,
-                                                    onDragActiveChange = { dragging -> onItemDragActiveChange(entry.id, dragging) },
-                                                    onDismissed = onItemDismissed,
-                                                    onItemClick = { onItemClicked(entry) },
-                                                    isHighlighted = entry.id == activeHighlightId
-                                                )
-                                            }
-                                        }
+                                        SubstitutionDayEntriesList(
+                                            entries = focusEntries,
+                                            animateOnDismiss = false,
+                                            activeHighlightId = activeHighlightId,
+                                            onDragActiveChange = onItemDragActiveChange,
+                                            onDismissed = onItemDismissed,
+                                            onItemClicked = onItemClicked
+                                        )
                                     }
 
                                     // --- 2. WEITERE KOMMENDE SCHULTAGE (wenn Switch auf Upcoming) ---
@@ -864,26 +1069,14 @@ fun SubstitutionPlanScreen(
                                                 textAlign = TextAlign.Start
                                             )
 
-                                            entriesForDay.forEachIndexed { index, entry ->
-                                                val cardShape = when {
-                                                    entriesForDay.size == 1 -> RoundedCornerShape(20.dp)
-                                                    index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-                                                    index == entriesForDay.lastIndex -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                                                    else -> RoundedCornerShape(5.dp)
-                                                }
-
-                                                key(entry.id) {
-                                                    SwipeableSubstitutionItem(
-                                                        entry = entry,
-                                                        cardShape = cardShape,
-                                                        animateOnDismiss = false,
-                                                        onDragActiveChange = { dragging -> onItemDragActiveChange(entry.id, dragging) },
-                                                        onDismissed = onItemDismissed,
-                                                        onItemClick = { onItemClicked(entry) },
-                                                        isHighlighted = entry.id == activeHighlightId
-                                                    )
-                                                }
-                                            }
+                                            SubstitutionDayEntriesList(
+                                                entries = entriesForDay,
+                                                animateOnDismiss = false,
+                                                activeHighlightId = activeHighlightId,
+                                                onDragActiveChange = onItemDragActiveChange,
+                                                onDismissed = onItemDismissed,
+                                                onItemClicked = onItemClicked
+                                            )
 
                                             Spacer(modifier = Modifier.height(14.dp))
                                         }
@@ -926,26 +1119,14 @@ fun SubstitutionPlanScreen(
                                                 textAlign = TextAlign.Start
                                             )
 
-                                            entriesForDay.forEachIndexed { index, entry ->
-                                                val cardShape = when {
-                                                    entriesForDay.size == 1 -> RoundedCornerShape(20.dp)
-                                                    index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-                                                    index == entriesForDay.lastIndex -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                                                    else -> RoundedCornerShape(5.dp)
-                                                }
-
-                                                key(entry.id) {
-                                                    SwipeableSubstitutionItem(
-                                                        entry = entry,
-                                                        cardShape = cardShape,
-                                                        animateOnDismiss = false,
-                                                        onDragActiveChange = { dragging -> onItemDragActiveChange(entry.id, dragging) },
-                                                        onDismissed = onItemDismissed,
-                                                        onItemClick = { onItemClicked(entry) },
-                                                        isHighlighted = entry.id == activeHighlightId
-                                                    )
-                                                }
-                                            }
+                                            SubstitutionDayEntriesList(
+                                                entries = entriesForDay,
+                                                animateOnDismiss = false,
+                                                activeHighlightId = activeHighlightId,
+                                                onDragActiveChange = onItemDragActiveChange,
+                                                onDismissed = onItemDismissed,
+                                                onItemClicked = onItemClicked
+                                            )
 
                                             Spacer(modifier = Modifier.height(14.dp))
                                         }
@@ -1022,6 +1203,47 @@ fun SubstitutionPlanScreen(
             onSaveAsTask = {
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar("Als Aufgabe gespeichert", duration = SnackbarDuration.Short)
+                }
+            },
+            useMaterialYou = useMaterialYou
+        )
+    }
+
+    if (showReorderTabsSheet) {
+        ReorderSubstitutionTabsBottomSheet(
+            currentOrder = options,
+            onOrderChanged = { newOrder ->
+                val currentFilter = options.getOrNull(currentRealPage)
+                options = newOrder
+                if (currentFilter != null) {
+                    val newIndex = newOrder.indexOf(currentFilter)
+                    if (newIndex >= 0) {
+                        coroutineScope.launch {
+                            pagerState.scrollToPage(
+                                de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.nearestVirtualTarget(
+                                    pagerState.currentPage,
+                                    newIndex,
+                                    newOrder.size
+                                )
+                            )
+                        }
+                    }
+                }
+            },
+            onDismissRequest = { showReorderTabsSheet = false },
+            onSelectTab = { selectedTab ->
+                showReorderTabsSheet = false
+                val targetIndex = options.indexOf(selectedTab)
+                if (targetIndex >= 0) {
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(
+                            de.kjltowinkler.msapp.ui.components.InfinitePagerHelper.nearestVirtualTarget(
+                                pagerState.currentPage,
+                                targetIndex,
+                                options.size
+                            )
+                        )
+                    }
                 }
             },
             useMaterialYou = useMaterialYou

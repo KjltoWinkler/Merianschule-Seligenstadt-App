@@ -367,7 +367,7 @@ fun WearCreateExamScreen(
                         )
                     }
 
-                    if (isEditing && canEditMeta) {
+                    if (isEditing && canEditMeta && existing?.isClassExam != true && existing?.id?.startsWith("school_exam_") != true) {
                         item {
                             FilledTonalButton(
                                 onClick = {

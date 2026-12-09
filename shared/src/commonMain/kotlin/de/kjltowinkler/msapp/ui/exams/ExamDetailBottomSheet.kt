@@ -50,11 +50,13 @@ fun ExamDetailBottomSheet(
     onDismissRequest: () -> Unit,
     onUpdateExam: (ExamItem) -> Unit,
     onDeleteExam: (String) -> Unit,
+    onGradeCommitted: (String) -> Unit = {},
     useMaterialYou: Boolean = true,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 ) {
     val coroutineScope = rememberCoroutineScope()
     val canManageClass = remember { ExamsRepository.canManageClassExams() }
+    val isProtectedAdminExam = exam.isClassExam || exam.id.startsWith("school_exam_")
     val isReadOnlyClassMeta = exam.isClassExam && !canManageClass
 
     var title by remember(exam.id) { mutableStateOf(exam.title) }
@@ -64,6 +66,7 @@ fun ExamDetailBottomSheet(
     var dateIso by remember(exam.id) { mutableStateOf(exam.date) }
     var time by remember(exam.id) { mutableStateOf(exam.time) }
     var room by remember(exam.id) { mutableStateOf(exam.room) }
+    val initialGrade = remember(exam.id) { exam.grade.trim() }
     var grade by remember(exam.id) { mutableStateOf(exam.grade) }
 
     var showSubjectPicker by remember { mutableStateOf(false) }
@@ -115,6 +118,10 @@ fun ExamDetailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = {
             saveChanges()
+            val trimmedGrade = grade.trim()
+            if (trimmedGrade.isNotBlank() && trimmedGrade != initialGrade) {
+                onGradeCommitted(trimmedGrade)
+            }
             onDismissRequest()
         },
         sheetState = sheetState,
@@ -406,11 +413,15 @@ fun ExamDetailBottomSheet(
                     }
                 }
 
-                // Brick 6: Note / Ergebnis (immer bearbeitbar)
+                // Brick 6: Note / Ergebnis (erst eintragbar, wenn die Klausur bereits geschrieben wurde)
+                val canEnterGrade = remember(dateIso) {
+                    val daysLeft = ExamsRepository.daysUntilExam(dateIso)
+                    daysLeft != null && daysLeft < 0
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(if (isReadOnlyClassMeta) bottomBrickShape else middleBrickShape)
+                        .clip(if (isProtectedAdminExam) bottomBrickShape else middleBrickShape)
                         .background(brickBackgroundColor)
                         .defaultMinSize(minHeight = 54.dp)
                         .padding(horizontal = 16.dp, vertical = 16.dp),
@@ -420,34 +431,44 @@ fun ExamDetailBottomSheet(
                     Icon(
                         painter = painterResource(Res.drawable.ic_school),
                         contentDescription = null,
-                        tint = if (grade.isNotBlank()) colorScheme.primary else colorScheme.onSurfaceVariant,
+                        tint = when {
+                            grade.isNotBlank() -> colorScheme.primary
+                            !canEnterGrade -> colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                            else -> colorScheme.onSurfaceVariant
+                        },
                         modifier = Modifier.size(22.dp)
                     )
                     Box(modifier = Modifier.weight(1f)) {
                         if (grade.isEmpty()) {
                             Text(
-                                text = "Note / Ergebnis eintragen",
+                                text = if (canEnterGrade) "Note / Ergebnis eintragen" else "Note erst nach der Klausur eintragbar",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = colorScheme.onSurfaceVariant
+                                color = if (canEnterGrade) colorScheme.onSurfaceVariant else colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                             )
                         }
                         BasicTextField(
                             value = grade,
                             onValueChange = {
-                                grade = it
-                                saveChanges(newGrade = it)
+                                if (canEnterGrade) {
+                                    grade = it
+                                    saveChanges(newGrade = it)
+                                }
                             },
+                            enabled = canEnterGrade,
+                            readOnly = !canEnterGrade,
                             singleLine = true,
                             textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = colorScheme.onSurface),
-                            cursorBrush = SolidColor(colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth().textCursor()
+                            cursorBrush = if (canEnterGrade) SolidColor(colorScheme.primary) else SolidColor(Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (canEnterGrade) Modifier.textCursor() else Modifier)
                         )
                     }
                 }
 
-                // Brick 7: Löschen (nur wenn erlaubt)
-                if (!isReadOnlyClassMeta) {
+                // Brick 7: Löschen (nicht für vom Admin-Panel erstellte Klausurtermine)
+                if (!isProtectedAdminExam) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -478,7 +499,7 @@ fun ExamDetailBottomSheet(
         }
     }
 
-    if (showDeleteConfirmDialog && !isReadOnlyClassMeta) {
+    if (showDeleteConfirmDialog && !isProtectedAdminExam) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             icon = {
