@@ -4175,9 +4175,8 @@
         const formData = new FormData();
         formData.append('avatar', blob, code + '_avatar.jpg');
 
-        const res = await fetch('/api/admin/teachers/' + encodeURIComponent(code) + '/avatar', {
+        const res = await apiFetch('/api/admin/teachers/' + encodeURIComponent(code) + '/avatar', {
           method: 'POST',
-          headers: { 'X-Admin-Key': adminKey || '' },
           body: formData
         });
         const data = await res.json();
