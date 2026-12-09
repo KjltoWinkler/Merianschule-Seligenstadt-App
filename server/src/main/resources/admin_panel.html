@@ -2534,6 +2534,29 @@
     </div>
   </m-dialog>
 
+  <!-- Modal Dialog: Lehrer-Profilbild zuschneiden -->
+  <m-dialog id="teacherAvatarCropDialog" headline="crop" close-button>
+    <div class="dialog-form-body" style="display: flex; flex-direction: column; align-items: center; gap: 14px;">
+      <div id="teacherCropTitle" style="font-size: 15px; font-weight: 600; color: var(--mtrl-sys-color-on-surface); width: 100%; text-align: center;">Profilbild zuschneiden</div>
+      <div style="position: relative; width: 280px; height: 280px; border-radius: 20px; overflow: hidden; background: #0e1113; touch-action: none; user-select: none;">
+        <canvas id="teacherCropCanvas" width="280" height="280" style="width: 280px; height: 280px; cursor: grab; display: block;"></canvas>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; width: 100%; max-width: 280px;">
+        <span class="material-symbols-outlined" style="font-size: 18px; color: var(--mtrl-sys-color-on-surface-variant);">zoom_out</span>
+        <input id="teacherCropZoom" type="range" min="1" max="4" step="0.02" value="1" oninput="onTeacherCropZoomChange(this.value)" style="flex: 1; accent-color: var(--mtrl-sys-color-primary);" />
+        <span class="material-symbols-outlined" style="font-size: 18px; color: var(--mtrl-sys-color-on-surface-variant);">zoom_in</span>
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: center;">
+        <m-button variant="outlined" onclick="rotateTeacherCrop()">90° drehen</m-button>
+        <m-button variant="text" onclick="resetTeacherCrop()">Zurücksetzen</m-button>
+      </div>
+    </div>
+    <div slot="actions" style="display: flex; gap: 8px; justify-content: flex-end;">
+      <m-button variant="text" onclick="document.getElementById('teacherAvatarCropDialog').close()">Abbrechen</m-button>
+      <m-button variant="filled" id="teacherCropSaveBtn" onclick="saveCroppedTeacherAvatar()">Zuschneiden &amp; Speichern</m-button>
+    </div>
+  </m-dialog>
+
   <datalist id="subjectsDatalist">
     <option value="Mathematik">
     <option value="Deutsch">
@@ -3888,9 +3911,13 @@
           const safeCode = escapeHtml(t.code);
           const safeName = escapeHtml(t.fullName);
           const safeSubjects = escapeHtml((t.subjects || []).join(', '));
+          const safeUrl = t.avatarUrl ? escapeHtml(t.avatarUrl) : '';
           const avatarHtml = t.avatarUrl
-            ? `<img src="${escapeHtml(t.avatarUrl)}" alt="${safeName}" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1px solid var(--mtrl-sys-color-outline-variant);" />`
+            ? `<img src="${safeUrl}" alt="${safeName}" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; border: 1px solid var(--mtrl-sys-color-outline-variant);" />`
             : `<div style="width: 48px; height: 48px; border-radius: 50%; background: var(--mtrl-sys-color-secondary-container); color: var(--mtrl-sys-color-on-secondary-container); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; flex-shrink: 0;">${escapeHtml(t.code.slice(0, 2).toUpperCase())}</div>`;
+          const cropBtn = t.avatarUrl
+            ? `<m-button variant="tonal" onclick="openExistingTeacherAvatarCropper('${safeCode}', '${safeUrl}')">Zuschneiden</m-button>`
+            : '';
           const deleteBtn = t.avatarUrl
             ? `<m-button variant="text" onclick="deleteTeacherAvatar('${safeCode}')" style="--mtrl-comp-button-text-label-text-color: var(--mtrl-sys-color-error);">Entfernen</m-button>`
             : '';
@@ -3900,13 +3927,14 @@
               <div style="flex: 1; min-width: 0;">
                 <div style="font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeName}</div>
                 <div style="font-size: 12px; color: var(--mtrl-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeCode}${safeSubjects ? ' • ' + safeSubjects : ''}</div>
-                <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap;">
+                <div style="display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center;">
                   <label style="cursor: pointer;">
-                    <input type="file" accept="image/png,image/jpeg,image/webp" style="display: none;" onchange="uploadTeacherAvatar('${safeCode}', this)" />
+                    <input type="file" accept="image/png,image/jpeg,image/webp" style="display: none;" onchange="openTeacherAvatarCropper('${safeCode}', this)" />
                     <span style="display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 999px; background: var(--mtrl-sys-color-primary-container); color: var(--mtrl-sys-color-on-primary-container); font-size: 12px; font-weight: 600;">
                       ${t.avatarUrl ? 'Ändern' : 'Bild wählen'}
                     </span>
                   </label>
+                  ${cropBtn}
                   ${deleteBtn}
                 </div>
               </div>
@@ -3918,12 +3946,235 @@
       }
     }
 
-    async function uploadTeacherAvatar(code, inputEl) {
+    const teacherCropState = {
+      code: '',
+      img: null,
+      objectUrl: null,
+      scale: 1,
+      panX: 0,
+      panY: 0,
+      rotation: 0,
+      dragging: false,
+      lastX: 0,
+      lastY: 0
+    };
+
+    function openTeacherAvatarCropper(code, inputEl) {
       const file = inputEl.files && inputEl.files[0];
       if (!file) return;
-      const formData = new FormData();
-      formData.append('avatar', file);
+      inputEl.value = '';
+      if (teacherCropState.objectUrl) {
+        URL.revokeObjectURL(teacherCropState.objectUrl);
+      }
+      const url = URL.createObjectURL(file);
+      teacherCropState.objectUrl = url;
+      loadTeacherCropImage(code, url);
+    }
+
+    function openExistingTeacherAvatarCropper(code, imageUrl) {
+      if (!imageUrl) return;
+      loadTeacherCropImage(code, imageUrl);
+    }
+
+    function loadTeacherCropImage(code, src) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        teacherCropState.code = code;
+        teacherCropState.img = img;
+        teacherCropState.scale = 1;
+        teacherCropState.panX = 0;
+        teacherCropState.panY = 0;
+        teacherCropState.rotation = 0;
+        const zoomSlider = document.getElementById('teacherCropZoom');
+        if (zoomSlider) zoomSlider.value = '1';
+        const titleEl = document.getElementById('teacherCropTitle');
+        if (titleEl) titleEl.textContent = 'Profilbild zuschneiden (' + code + ')';
+        bindTeacherCropCanvasEvents();
+        drawTeacherCropCanvas();
+        const dlg = document.getElementById('teacherAvatarCropDialog');
+        if (dlg && typeof dlg.show === 'function') dlg.show();
+      };
+      img.onerror = () => {
+        showToast('Bild konnte zum Zuschneiden nicht geladen werden.', true);
+      };
+      img.src = src;
+    }
+
+    function bindTeacherCropCanvasEvents() {
+      const canvas = document.getElementById('teacherCropCanvas');
+      if (!canvas || canvas.dataset.bound === '1') return;
+      canvas.dataset.bound = '1';
+
+      canvas.addEventListener('pointerdown', (e) => {
+        teacherCropState.dragging = true;
+        teacherCropState.lastX = e.clientX;
+        teacherCropState.lastY = e.clientY;
+        canvas.style.cursor = 'grabbing';
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!teacherCropState.dragging) return;
+        const dx = e.clientX - teacherCropState.lastX;
+        const dy = e.clientY - teacherCropState.lastY;
+        teacherCropState.lastX = e.clientX;
+        teacherCropState.lastY = e.clientY;
+        teacherCropState.panX += dx;
+        teacherCropState.panY += dy;
+        drawTeacherCropCanvas();
+      });
+      const stopDrag = () => {
+        teacherCropState.dragging = false;
+        canvas.style.cursor = 'grab';
+      };
+      canvas.addEventListener('pointerup', stopDrag);
+      canvas.addEventListener('pointercancel', stopDrag);
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.08 : 0.92;
+        teacherCropState.scale = Math.min(4, Math.max(1, teacherCropState.scale * factor));
+        const zoomSlider = document.getElementById('teacherCropZoom');
+        if (zoomSlider) zoomSlider.value = String(teacherCropState.scale);
+        drawTeacherCropCanvas();
+      }, { passive: false });
+    }
+
+    function getTeacherCropMetrics(canvasSize) {
+      const img = teacherCropState.img;
+      const cropRadius = canvasSize * 0.42;
+      const cropDiameter = cropRadius * 2;
+      const isQuarter = teacherCropState.rotation === 90 || teacherCropState.rotation === 270;
+      const effW = isQuarter ? img.naturalHeight : img.naturalWidth;
+      const effH = isQuarter ? img.naturalWidth : img.naturalHeight;
+      const baseScale = Math.max(cropDiameter / effW, cropDiameter / effH);
+      const totalScale = baseScale * teacherCropState.scale;
+      const curW = effW * totalScale;
+      const curH = effH * totalScale;
+      const maxPanX = Math.max(0, (curW - cropDiameter) / 2);
+      const maxPanY = Math.max(0, (curH - cropDiameter) / 2);
+      teacherCropState.panX = Math.max(-maxPanX, Math.min(maxPanX, teacherCropState.panX));
+      teacherCropState.panY = Math.max(-maxPanY, Math.min(maxPanY, teacherCropState.panY));
+      return { cropRadius, cropDiameter, totalScale };
+    }
+
+    function drawTeacherCropCanvas() {
+      const canvas = document.getElementById('teacherCropCanvas');
+      const img = teacherCropState.img;
+      if (!canvas || !img) return;
+      const ctx = canvas.getContext('2d');
+      const size = canvas.width;
+      const cx = size / 2;
+      const cy = size / 2;
+      const { cropRadius, totalScale } = getTeacherCropMetrics(size);
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = '#0e1113';
+      ctx.fillRect(0, 0, size, size);
+
+      ctx.save();
+      ctx.translate(cx + teacherCropState.panX, cy + teacherCropState.panY);
+      ctx.rotate((teacherCropState.rotation * Math.PI) / 180);
+      ctx.scale(totalScale, totalScale);
+      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      ctx.restore();
+
+      // Dunkle Maske außerhalb des Kreises
+      ctx.save();
+      ctx.fillStyle = 'rgba(14, 17, 19, 0.72)';
+      ctx.beginPath();
+      ctx.rect(0, 0, size, size);
+      ctx.arc(cx, cy, cropRadius, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+
+      // Weißer Kreisrahmen
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, cropRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Drittel-Raster im Kreis
+      ctx.beginPath();
+      ctx.arc(cx, cy, cropRadius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1;
+      const left = cx - cropRadius;
+      const top = cy - cropRadius;
+      const d = cropRadius * 2;
+      for (let i = 1; i <= 2; i++) {
+        const offset = (d * i) / 3;
+        ctx.beginPath();
+        ctx.moveTo(left, top + offset);
+        ctx.lineTo(left + d, top + offset);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(left + offset, top);
+        ctx.lineTo(left + offset, top + d);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function onTeacherCropZoomChange(val) {
+      teacherCropState.scale = parseFloat(val) || 1;
+      drawTeacherCropCanvas();
+    }
+
+    function rotateTeacherCrop() {
+      teacherCropState.rotation = (teacherCropState.rotation + 90) % 360;
+      teacherCropState.scale = 1;
+      teacherCropState.panX = 0;
+      teacherCropState.panY = 0;
+      const zoomSlider = document.getElementById('teacherCropZoom');
+      if (zoomSlider) zoomSlider.value = '1';
+      drawTeacherCropCanvas();
+    }
+
+    function resetTeacherCrop() {
+      teacherCropState.scale = 1;
+      teacherCropState.panX = 0;
+      teacherCropState.panY = 0;
+      teacherCropState.rotation = 0;
+      const zoomSlider = document.getElementById('teacherCropZoom');
+      if (zoomSlider) zoomSlider.value = '1';
+      drawTeacherCropCanvas();
+    }
+
+    async function saveCroppedTeacherAvatar() {
+      const img = teacherCropState.img;
+      const code = teacherCropState.code;
+      if (!img || !code) return;
+
+      const btn = document.getElementById('teacherCropSaveBtn');
+      if (btn) btn.disabled = true;
+
       try {
+        const previewSize = 280;
+        const outputSize = 512;
+        const { cropDiameter, totalScale } = getTeacherCropMetrics(previewSize);
+        const outScale = outputSize / cropDiameter;
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = outputSize;
+        outCanvas.height = outputSize;
+        const ctx = outCanvas.getContext('2d');
+        ctx.fillStyle = '#0e1113';
+        ctx.fillRect(0, 0, outputSize, outputSize);
+        ctx.translate(
+          outputSize / 2 + teacherCropState.panX * outScale,
+          outputSize / 2 + teacherCropState.panY * outScale
+        );
+        ctx.rotate((teacherCropState.rotation * Math.PI) / 180);
+        ctx.scale(totalScale * outScale, totalScale * outScale);
+        ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+
+        const blob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/jpeg', 0.90));
+        if (!blob) throw new Error('Bild konnte nicht exportiert werden.');
+
+        const formData = new FormData();
+        formData.append('avatar', blob, code + '_avatar.jpg');
+
         const res = await fetch('/api/admin/teachers/' + encodeURIComponent(code) + '/avatar', {
           method: 'POST',
           headers: { 'X-Admin-Key': adminKey || '' },
@@ -3931,12 +4182,15 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || 'Upload fehlgeschlagen.');
-        showToast('Profilbild für ' + code + ' gespeichert.');
+
+        const dlg = document.getElementById('teacherAvatarCropDialog');
+        if (dlg && typeof dlg.close === 'function') dlg.close();
+        showToast('Profilbild für ' + code + ' zugeschnitten & gespeichert.');
         loadTeacherAvatars();
       } catch (err) {
         showToast('Fehler: ' + err.message, true);
       } finally {
-        inputEl.value = '';
+        if (btn) btn.disabled = false;
       }
     }
 
