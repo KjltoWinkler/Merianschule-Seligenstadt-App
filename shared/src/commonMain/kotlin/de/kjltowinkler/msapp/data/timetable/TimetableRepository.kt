@@ -833,10 +833,155 @@ object TimetableRepository {
     }
 
     /**
-     * Gibt die Stunden für den übergebenen Wochentag zurück.
+     * Gibt die Stunden für den übergebenen Wochentag zurück und berücksichtigt dabei
+     * dynamisch die gewählten Kurse, Zeitpläne und A/B-Wochen des Nutzers.
      */
     fun getLessonsForDay(day: TimetableDay): List<TimetableLesson> {
-        return timetableMap[day] ?: emptyList()
+        val baseLessons = timetableMap[day] ?: emptyList()
+        val userCourses = de.kjltowinkler.msapp.data.courses.CourseRepository.courses
+        if (userCourses.isEmpty()) return baseLessons
+
+        val (monday, _) = de.kjltowinkler.msapp.data.task.getTodayDate().getWeekRange()
+        val targetDate = monday.plusDays(day.ordinal)
+        val targetDateIso = targetDate.toIsoString()
+        val targetDayOfWeek = day.ordinal + 1 // 1 = Mo .. 5 = Fr
+
+        // 1. Bestehende Klassenstunden anhand differenzierter Kurse & A/B-Woche filtern
+        val filtered = baseLessons.filter { lesson ->
+            isLessonRelevantForUserCourses(lesson, targetDateIso, targetDayOfWeek, userCourses)
+        }.toMutableList()
+
+        // 2. Explizite Kurs-Zeitpläne (z. B. WPU donnerstags oder A/B-Woche) dynamisch ergänzen
+        for (course in userCourses) {
+            if (course.schedules.isEmpty()) continue
+            for (slot in course.schedules) {
+                if (slot.dayOfWeek != targetDayOfWeek) continue
+                if (!slot.matchesParity(targetDate.weekParity())) continue
+
+                val startP = slot.periodStart.coerceAtLeast(1)
+                val endP = slot.periodEnd.coerceAtLeast(startP)
+                val slotTeacherCode = slot.teacher.ifBlank { course.teacher }
+                val slotRoom = slot.room.ifBlank { course.room }
+                val teacherInfo = if (slotTeacherCode.isNotBlank()) getTeacherInfo(slotTeacherCode) else null
+                val courseTitle = buildString {
+                    append(course.name.ifBlank { course.subject })
+                    if (slot.groupLabel.isNotBlank()) append(" (${slot.groupLabel})")
+                    else if (course.groupLabel.isNotBlank()) append(" (${course.groupLabel})")
+                }
+
+                for (p in startP..endP) {
+                    val alreadyPresent = filtered.any { existing ->
+                        existing.periodNumber == p &&
+                            (existing.subject.equals(courseTitle, ignoreCase = true) ||
+                                existing.subject.contains(course.subject, ignoreCase = true))
+                    }
+                    if (!alreadyPresent) {
+                        // Entferne ggf. eine allgemeine WPU/Kurs-Platzhalterstunde in derselben Stunde
+                        filtered.removeAll { existing ->
+                            existing.periodNumber == p && isSameDifferentiatedGroup(existing.subject, course)
+                        }
+                        filtered.add(
+                            TimetableLesson(
+                                id = "course_${course.id}_${day.id}_$p",
+                                periodNumber = p,
+                                timeRange = getPeriodTimeRange(p),
+                                subject = courseTitle,
+                                room = if (slotRoom.isNotBlank()) slotRoom else "Kursraum",
+                                teacherCode = slotTeacherCode,
+                                teacherName = teacherInfo?.fullName ?: slotTeacherCode,
+                                teacherEmail = teacherInfo?.email ?: "",
+                                breakAfterMinutes = 5,
+                                breakLabel = "5 Min. Wechselpause"
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        return filtered.sortedBy { it.periodNumber }
+    }
+
+    private fun isSameDifferentiatedGroup(
+        lessonSubject: String,
+        course: de.kjltowinkler.msapp.data.courses.UserCourse
+    ): Boolean {
+        val ls = lessonSubject.trim()
+        val cs = course.subject.trim()
+        val isWpu = (ls.contains("WPU", true)) && (cs.contains("WPU", true) || course.category.equals("WPU", true))
+        val isRel = (ls.contains("Ethik", true) || ls.contains("Religion", true)) &&
+            (cs.contains("Ethik", true) || cs.contains("Religion", true))
+        val isLang = (ls.equals("Französisch", true) || ls.equals("Latein", true) || ls.equals("Spanisch", true)) &&
+            (cs.equals("Französisch", true) || cs.equals("Latein", true) || cs.equals("Spanisch", true))
+        return isWpu || isRel || isLang
+    }
+
+    private fun isLessonRelevantForUserCourses(
+        lesson: TimetableLesson,
+        targetDateIso: String,
+        targetDayOfWeek: Int,
+        userCourses: List<de.kjltowinkler.msapp.data.courses.UserCourse>
+    ): Boolean {
+        val subj = lesson.subject.trim()
+        val isWpu = subj.contains("WPU", ignoreCase = true)
+        val isRelEth = subj.contains("Ethik", ignoreCase = true) || subj.contains("Religion", ignoreCase = true)
+        val isLang = subj.equals("Französisch", ignoreCase = true) ||
+            subj.equals("Latein", ignoreCase = true) ||
+            subj.equals("Spanisch", ignoreCase = true)
+
+        val groupCourses = when {
+            isWpu -> userCourses.filter { it.subject.contains("WPU", ignoreCase = true) || it.category.equals("WPU", ignoreCase = true) }
+            isRelEth -> userCourses.filter { it.subject.contains("Ethik", ignoreCase = true) || it.subject.contains("Religion", ignoreCase = true) }
+            isLang -> userCourses.filter {
+                it.subject.equals("Französisch", ignoreCase = true) ||
+                    it.subject.equals("Latein", ignoreCase = true) ||
+                    it.subject.equals("Spanisch", ignoreCase = true)
+            }
+            else -> userCourses.filter { it.subject.equals(subj, ignoreCase = true) }
+        }
+
+        if (groupCourses.isEmpty()) return true
+
+        return groupCourses.any { course ->
+            val subjectMatches = when {
+                isRelEth -> (course.subject.contains("Ethik", true) && subj.contains("Ethik", true)) ||
+                    (course.subject.contains("Religion", true) && subj.contains("Religion", true))
+                isLang -> course.subject.equals(subj, ignoreCase = true)
+                else -> true
+            }
+            if (!subjectMatches) return@any false
+
+            if (!de.kjltowinkler.msapp.data.courses.CourseRepository.isCourseActiveOn(
+                    course = course,
+                    dateIso = targetDateIso,
+                    periodNumbers = listOf(lesson.periodNumber),
+                    dayOfWeek = targetDayOfWeek
+                )
+            ) {
+                return@any false
+            }
+
+            if (course.teacher.isNotBlank() && lesson.teacherCode.isNotBlank()) {
+                if (!lesson.teacherCode.equals(course.teacher, ignoreCase = true)) {
+                    return@any false
+                }
+            }
+            true
+        }
+    }
+
+    private fun getPeriodTimeRange(periodNumber: Int): String = when (periodNumber) {
+        1 -> "07:40 - 08:25"
+        2 -> "08:30 - 09:15"
+        3 -> "09:35 - 10:20"
+        4 -> "10:25 - 11:10"
+        5 -> "11:30 - 12:15"
+        6 -> "12:20 - 13:05"
+        7 -> "13:15 - 14:00"
+        8 -> "14:00 - 14:45"
+        9 -> "14:50 - 15:35"
+        10 -> "15:35 - 16:20"
+        else -> "${6 + periodNumber}:00 - ${6 + periodNumber}:45"
     }
 
     /**
