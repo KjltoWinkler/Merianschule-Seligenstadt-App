@@ -287,7 +287,7 @@ fun Route.appUpdateRoutes() {
                 return@post
             }
 
-            val multipart = call.receiveMultipart()
+            val multipart = call.receiveMultipart(formFieldLimit = 250L * 1024 * 1024)
             var uploadedBytes = 0L
             var customReleaseNotes: String? = null
             val apkFile = AppUpdateRepository.getApkFile()
