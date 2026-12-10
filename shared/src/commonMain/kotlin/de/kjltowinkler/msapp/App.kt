@@ -357,6 +357,7 @@ fun App() {
 
                 if (BackendApiClient.isLoggedIn) {
                     de.kjltowinkler.msapp.data.settings.SettingsRepository.syncWithServer()
+                    de.kjltowinkler.msapp.data.notifications.NotificationRepository.reloadForCurrentUser()
                     de.kjltowinkler.msapp.data.settings.SettingsRepository.startRealtimeSync()
                     de.kjltowinkler.msapp.data.task.TasksRepository.syncWithServer()
                     de.kjltowinkler.msapp.data.task.TasksRepository.startRealtimeSync()
@@ -379,6 +380,7 @@ fun App() {
                     }.onFailure { err ->
                         val msg = err.message ?: ""
                         if (msg.contains("401") || msg.contains("Nicht autorisiert", ignoreCase = true)) {
+                            de.kjltowinkler.msapp.data.notifications.NotificationRepository.clearAndReset()
                             BackendApiClient.logout()
                             de.kjltowinkler.msapp.data.task.TasksRepository.clearAndReset()
                             de.kjltowinkler.msapp.data.exam.ExamsRepository.clearAndReset()
@@ -1066,6 +1068,7 @@ fun App() {
             }
 
             val handleLogout: () -> Unit = {
+                de.kjltowinkler.msapp.data.notifications.NotificationRepository.clearAndReset()
                 BackendApiClient.logout()
                 twoFactorTempToken = null
                 twoFactorSetupUri = null

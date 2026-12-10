@@ -44,7 +44,7 @@ actual fun AppTheme(
     val colorScheme = when {
         !isInspection && dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             try {
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                if (darkTheme) dynamicDarkColorScheme(rawContext) else dynamicLightColorScheme(rawContext)
             } catch (_: Throwable) {
                 if (darkTheme) MaterialYouDarkColorScheme else MaterialYouLightColorScheme
             }

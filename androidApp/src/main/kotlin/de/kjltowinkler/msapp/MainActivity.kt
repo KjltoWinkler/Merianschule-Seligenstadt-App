@@ -20,14 +20,6 @@ class MainActivity : ComponentActivity() {
         pendingLocationCallback = null
     }
 
-    override fun attachBaseContext(newBase: android.content.Context) {
-        val config = android.content.res.Configuration(newBase.resources.configuration)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            config.fontWeightAdjustment = 0
-        }
-        super.attachBaseContext(newBase.createConfigurationContext(config))
-    }
-
     override fun applyOverrideConfiguration(overrideConfiguration: android.content.res.Configuration?) {
         if (overrideConfiguration != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             overrideConfiguration.fontWeightAdjustment = 0

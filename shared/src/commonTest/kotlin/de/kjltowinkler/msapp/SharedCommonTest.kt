@@ -156,7 +156,7 @@ class SharedCommonTest {
         assertEquals("Hr. Schneider", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Sn"))
         assertEquals("Fr. Ridel", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Rd"))
         assertEquals("Fr. Zania", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Za"))
-        assertEquals("Hr. Thomas / Fr. Zania", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Tho / Za"))
+        assertEquals("Fr. Zania", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Tho / Za"))
 
         assertEquals("Fr. Afrasiabi entfällt ersatzlos", de.kjltowinkler.msapp.data.timetable.TimetableRepository.formatDetailsWithTeacherNames("Af entfällt ersatzlos"))
         assertEquals("Hr. Schneider statt Fr. Afrasiabi", de.kjltowinkler.msapp.data.timetable.TimetableRepository.formatDetailsWithTeacherNames("Sn statt Af"))

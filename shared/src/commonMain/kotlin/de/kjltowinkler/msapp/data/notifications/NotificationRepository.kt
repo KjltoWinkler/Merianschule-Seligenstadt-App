@@ -3,6 +3,7 @@ package de.kjltowinkler.msapp.data.notifications
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.kjltowinkler.msapp.data.backend.BackendApiClient
 import de.kjltowinkler.msapp.data.storage.PlatformStorage
 import de.kjltowinkler.msapp.data.task.SimpleDate
 import de.kjltowinkler.msapp.data.task.getCurrentEpochMillis
@@ -18,8 +19,14 @@ import kotlinx.serialization.json.Json
  */
 object NotificationRepository {
 
-    private const val STORAGE_KEY = "app_notifications_list_v1"
+    private const val STORAGE_KEY_PREFIX = "app_notifications_list_v1"
+    private const val LEGACY_STORAGE_KEY = "app_notifications_list_v1"
     private val json = Json { ignoreUnknownKeys = true }
+
+    private fun currentStorageKey(): String? {
+        val userId = BackendApiClient.currentUser?.id?.takeIf { it.isNotBlank() } ?: return null
+        return "${STORAGE_KEY_PREFIX}_$userId"
+    }
 
     var notifications by mutableStateOf<List<AppNotification>>(loadPersistedNotifications())
         private set
@@ -31,21 +38,33 @@ object NotificationRepository {
         get() = activeNotifications.count { !it.isRead }
 
     private fun loadPersistedNotifications(): List<AppNotification> {
-        val raw = PlatformStorage.getString(STORAGE_KEY)
+        val key = currentStorageKey() ?: return emptyList()
+        val raw = PlatformStorage.getString(key)
         if (!raw.isNullOrBlank()) {
             try {
                 return json.decodeFromString<List<AppNotification>>(raw)
             } catch (_: Throwable) {}
         }
-        return createDefaultNotifications()
+        return emptyList()
     }
 
     private fun persist(list: List<AppNotification>) {
         notifications = list
+        val key = currentStorageKey() ?: return
         try {
             val encoded = json.encodeToString(list)
-            PlatformStorage.setString(STORAGE_KEY, encoded)
+            PlatformStorage.setString(key, encoded)
         } catch (_: Throwable) {}
+    }
+
+    fun reloadForCurrentUser() {
+        notifications = loadPersistedNotifications()
+    }
+
+    fun clearAndReset() {
+        currentStorageKey()?.let { PlatformStorage.remove(it) }
+        PlatformStorage.remove(LEGACY_STORAGE_KEY)
+        notifications = emptyList()
     }
 
     /**

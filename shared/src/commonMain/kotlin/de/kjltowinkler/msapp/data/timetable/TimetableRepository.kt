@@ -69,13 +69,6 @@ object TimetableRepository {
             subjects = listOf("Geschichte", "Politik und Wirtschaft"),
             officeHours = "Nach Vereinbarung"
         ),
-        "Tho / Za" to TeacherInfo(
-            code = "Tho / Za",
-            fullName = "Daniel Thomas / Eleni Zania",
-            email = "Daniel.Thomas@mssof.onmicrosoft.com",
-            subjects = listOf("Geschichte", "Politik und Wirtschaft"),
-            officeHours = "Mo. 13:10 - 13:40 Uhr"
-        ),
         "Hol" to TeacherInfo(
             code = "Hol",
             fullName = "Iris Holstein",
@@ -318,9 +311,9 @@ object TimetableRepository {
             timeRange = "09:35 - 10:20",
             subject = "Geschichte",
             room = "Raum B208",
-            teacherCode = "Tho / Za",
-            teacherName = "Hr. Thomas / Fr. Zania",
-            teacherEmail = "thomas@merianschule-seligenstadt.de",
+            teacherCode = "Za",
+            teacherName = "Fr. Zania",
+            teacherEmail = "eleni.zania@mssof.onmicrosoft.com",
             breakAfterMinutes = 5,
             breakLabel = "5 Min. Wechselpause"
         ),
@@ -428,9 +421,9 @@ object TimetableRepository {
             timeRange = "12:20 - 13:05",
             subject = "PoWi",
             room = "Raum B208",
-            teacherCode = "Tho / Za",
-            teacherName = "Hr. Thomas / Fr. Zania",
-            teacherEmail = "thomas@merianschule-seligenstadt.de"
+            teacherCode = "Za",
+            teacherName = "Fr. Zania",
+            teacherEmail = "eleni.zania@mssof.onmicrosoft.com"
         )
     )
 
@@ -528,9 +521,9 @@ object TimetableRepository {
             timeRange = "08:30 - 09:15",
             subject = "Geschichte",
             room = "Raum B208",
-            teacherCode = "Tho / Za",
-            teacherName = "Hr. Thomas / Fr. Zania",
-            teacherEmail = "thomas@merianschule-seligenstadt.de",
+            teacherCode = "Za",
+            teacherName = "Fr. Zania",
+            teacherEmail = "eleni.zania@mssof.onmicrosoft.com",
             breakAfterMinutes = 20,
             breakLabel = "20 Min. Wechselpause"
         ),
@@ -1045,6 +1038,10 @@ object TimetableRepository {
         }
         if (trimmed.startsWith("Herr ")) {
             return "Hr. " + trimmed.removePrefix("Herr ").trim()
+        }
+
+        if (trimmed.equals("Tho / Za", ignoreCase = true) || trimmed.equals("Tho/Za", ignoreCase = true)) {
+            return "Fr. Zania"
         }
 
         // Wenn mehrere Lehrer mit '/' oder ',' getrennt sind
