@@ -2597,6 +2597,7 @@
     // Dialogs are handled natively by md3.io <m-dialog>
 
     let authToken = localStorage.getItem('merian_admin_token') || '';
+    let adminKey = localStorage.getItem('merian_admin_key') || '';
     let allUsers = [];
 
     // Avatar Farb-Palette
@@ -2761,7 +2762,9 @@
       // Logout handler
       document.getElementById('btnLogout').addEventListener('click', () => {
         localStorage.removeItem('merian_admin_token');
+        localStorage.removeItem('merian_admin_key');
         authToken = '';
+        adminKey = '';
         updateAuthView();
       });
 
@@ -2778,7 +2781,7 @@
 
       // Auth prüfen
       updateAuthView();
-      if (authToken) {
+      if (authToken || adminKey) {
         loadUsers();
       }
       hideInitialLoader();
@@ -2817,7 +2820,7 @@
     }
 
     function updateAuthView() {
-      const loggedIn = Boolean(authToken);
+      const loggedIn = Boolean(authToken || adminKey);
       document.getElementById('loginView').classList.toggle('hidden', loggedIn);
       document.getElementById('dashboardView').classList.toggle('hidden', !loggedIn);
       document.getElementById('authActions').classList.toggle('hidden', !loggedIn);
@@ -2856,12 +2859,28 @@
             return;
           }
           authToken = data.token;
+          adminKey = '';
           localStorage.setItem('merian_admin_token', authToken);
+          localStorage.removeItem('merian_admin_key');
           updateAuthView();
           loadUsers();
           showToast('Erfolgreich als Administrator angemeldet.');
         } else {
-          showToast(data.message || 'Anmeldung fehlgeschlagen.', true);
+          // Fallback: Prüfen, ob das Passwort-Feld den Admin-Secret-Key (X-Admin-Key) enthält
+          const keyRes = await fetch('/api/admin/users', {
+            headers: { 'X-Admin-Key': password }
+          });
+          if (keyRes.ok) {
+            adminKey = password;
+            authToken = '';
+            localStorage.setItem('merian_admin_key', adminKey);
+            localStorage.removeItem('merian_admin_token');
+            updateAuthView();
+            loadUsers();
+            showToast('Erfolgreich mit Admin-Secret-Key angemeldet.');
+          } else {
+            showToast(data.message || 'Anmeldung fehlgeschlagen.', true);
+          }
         }
       } catch (err) {
         showToast('Verbindung zum Server fehlgeschlagen: ' + err.message, true);
@@ -2871,11 +2890,17 @@
     // API Helper mit Auth
     async function apiFetch(url, options = {}) {
       options.headers = options.headers || {};
-      options.headers['Authorization'] = 'Bearer ' + authToken;
+      if (adminKey) {
+        options.headers['X-Admin-Key'] = adminKey;
+      } else if (authToken) {
+        options.headers['Authorization'] = 'Bearer ' + authToken;
+      }
       const res = await fetch(url, options);
       if (res.status === 401) {
         authToken = '';
+        adminKey = '';
         localStorage.removeItem('merian_admin_token');
+        localStorage.removeItem('merian_admin_key');
         updateAuthView();
         throw new Error('Sitzung abgelaufen. Bitte erneut anmelden.');
       }
