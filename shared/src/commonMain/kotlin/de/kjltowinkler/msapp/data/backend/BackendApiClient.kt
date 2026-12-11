@@ -27,6 +27,23 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+@kotlinx.serialization.Serializable
+data class SchoolInfoDto(
+    val id: String,
+    val name: String,
+    val shortName: String = "",
+    val city: String = "",
+    val schoolTypes: String = "",
+    val schulportalId: String = "",
+    val isDefault: Boolean = false
+)
+
+@kotlinx.serialization.Serializable
+data class SchoolListResponseDto(
+    val schools: List<SchoolInfoDto> = emptyList(),
+    val defaultSchoolId: String = "merianschule"
+)
+
 /**
  * Multiplatform Backend API Client für die Verbindung mit dem Ktor-Server.
  */
@@ -34,6 +51,8 @@ object BackendApiClient {
 
     private const val KEY_AUTH_TOKEN = "auth_token"
     private const val KEY_CURRENT_USER = "current_user"
+    private const val KEY_SELECTED_SCHOOL_ID = "selected_school_id"
+    const val DEFAULT_SCHOOL_ID = "merianschule"
 
     var serverUrl: String = "https://api.veloschulplaner.de"
         set(value) {
@@ -43,6 +62,14 @@ object BackendApiClient {
 
     var authToken: String? = null
     var currentUser: UserProfileDto? = null
+    var selectedSchoolId: String = DEFAULT_SCHOOL_ID
+        private set
+
+    fun selectSchool(schoolId: String) {
+        val clean = schoolId.trim().ifBlank { DEFAULT_SCHOOL_ID }
+        selectedSchoolId = clean
+        runCatching { PlatformStorage.setString(KEY_SELECTED_SCHOOL_ID, clean) }
+    }
 
     val isLoggedIn: Boolean
         get() = !authToken.isNullOrBlank()
@@ -59,6 +86,10 @@ object BackendApiClient {
 
     fun loadSavedSession() {
         runCatching {
+            val savedSchool = PlatformStorage.getString(KEY_SELECTED_SCHOOL_ID)
+            if (!savedSchool.isNullOrBlank()) {
+                selectedSchoolId = savedSchool
+            }
             val token = PlatformStorage.getString(KEY_AUTH_TOKEN)
             val userJson = PlatformStorage.getString(KEY_CURRENT_USER)
             if (!token.isNullOrBlank()) {
@@ -200,11 +231,22 @@ object BackendApiClient {
     }
 
     // ==========================================
-    // AUTH & ACCOUNT
+    // SCHOOLS & AUTH
     // ==========================================
+
+    suspend fun fetchSchools(): Result<List<SchoolInfoDto>> = runCatching {
+        val response = client.get("$serverUrl/api/schools")
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) {
+            json.decodeFromString<SchoolListResponseDto>(body).schools
+        } else {
+            error("Schulen konnten nicht geladen werden ($body)")
+        }
+    }
 
     suspend fun register(request: RegisterRequest): Result<AuthResponse> = runCatching {
         val response = client.post("$serverUrl/api/auth/register") {
+            header("X-School-Id", selectedSchoolId)
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(request))
         }
@@ -224,6 +266,7 @@ object BackendApiClient {
 
     suspend fun checkAccount(usernameOrEmail: String): Result<CheckAccountResponse> = runCatching {
         val response = client.post("$serverUrl/api/auth/check") {
+            header("X-School-Id", selectedSchoolId)
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(CheckAccountRequest(usernameOrEmail.trim())))
         }
@@ -243,6 +286,7 @@ object BackendApiClient {
 
     suspend fun login(request: LoginRequest): Result<AuthResponse> = runCatching {
         val response = client.post("$serverUrl/api/auth/login") {
+            header("X-School-Id", selectedSchoolId)
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(request))
         }
@@ -262,6 +306,7 @@ object BackendApiClient {
 
     suspend fun setInitialPassword(request: SetInitialPasswordRequest): Result<AuthResponse> = runCatching {
         val response = client.post("$serverUrl/api/auth/set-initial-password") {
+            header("X-School-Id", selectedSchoolId)
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(request))
         }
@@ -727,7 +772,9 @@ object BackendApiClient {
         val queryString = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
         val url = "$serverUrl/api/substitutions$queryString"
 
-        val response = client.get(url)
+        val response = client.get(url) {
+            header("X-School-Id", selectedSchoolId)
+        }
         val body = response.bodyAsText()
         if (response.status == HttpStatusCode.OK) {
             val lastUpdated = response.headers["X-Last-Updated"]
@@ -743,6 +790,7 @@ object BackendApiClient {
     suspend fun fetchTimetable(className: String = "09AR"): Result<ClassTimetableDto> = runCatching {
         val now = de.kjltowinkler.msapp.data.task.getCurrentEpochMillis()
         val response = client.get("$serverUrl/api/timetable?class=${className.trim()}&_t=$now") {
+            header("X-School-Id", selectedSchoolId)
             header(io.ktor.http.HttpHeaders.CacheControl, "no-cache, no-store, must-revalidate")
             header(io.ktor.http.HttpHeaders.Pragma, "no-cache")
         }
@@ -757,6 +805,7 @@ object BackendApiClient {
     suspend fun fetchTeacherDirectory(): Result<Map<String, de.kjltowinkler.msapp.data.timetable.TeacherInfo>> = runCatching {
         val now = de.kjltowinkler.msapp.data.task.getCurrentEpochMillis()
         val response = client.get("$serverUrl/api/timetable/teachers?_t=$now") {
+            header("X-School-Id", selectedSchoolId)
             header(io.ktor.http.HttpHeaders.CacheControl, "no-cache, no-store, must-revalidate")
             header(io.ktor.http.HttpHeaders.Pragma, "no-cache")
         }
@@ -818,6 +867,7 @@ object BackendApiClient {
 
     suspend fun getNews(): List<de.kjltowinkler.msapp.data.news.NewsItem> {
         val response = client.get("$serverUrl/api/news") {
+            header("X-School-Id", selectedSchoolId)
             header(io.ktor.http.HttpHeaders.CacheControl, "no-cache")
         }
         val body = response.bodyAsText()

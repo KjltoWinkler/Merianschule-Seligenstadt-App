@@ -211,22 +211,6 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    val courses = de.kjltowinkler.msapp.data.courses.CourseRepository.courses
-                    val courseSubtitle = if (courses.isEmpty()) {
-                        "Noch keine Kurse hinterlegt"
-                    } else {
-                        "${courses.size} Kurse hinterlegt (${courses.take(3).joinToString { it.subject }})"
-                    }
-                    SettingsItemRow(
-                        title = "Meine Kurse",
-                        subtitle = courseSubtitle,
-                        titleColor = textPrimary,
-                        subtitleColor = textSecondary,
-                        onClick = onCoursesClicked
-                    )
-
-                    HorizontalDivider(thickness = 1.dp, color = dividerHorizontal)
-
                     SettingsItemRow(
                         title = "Smartwatch verbinden",
                         subtitle = "Notes+ App mit deiner Wear OS Uhr koppeln",

@@ -8,6 +8,8 @@ import de.kjltowinkler.msapp.server.repository.ExamServerRepository
 import de.kjltowinkler.msapp.server.repository.UserRepository
 import de.kjltowinkler.msapp.server.websocket.TaskWebSocketManager
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal

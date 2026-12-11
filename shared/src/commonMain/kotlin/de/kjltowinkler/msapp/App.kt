@@ -558,8 +558,6 @@ fun App() {
                                 val targetRoute = if (BackendApiClient.isLoggedIn) {
                                     if (BackendApiClient.currentUser?.hasCustomPassword == false) {
                                         AppRoutes.NEW_PASSWORD
-                                    } else if (!de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.coursesSetupCompleted) {
-                                        AppRoutes.COURSE_SETUP
                                     } else {
                                         AppRoutes.HOME
                                     }
@@ -929,12 +927,7 @@ fun App() {
                     gradeAndSchoolType = "Klasse ${currentAccount.className} • ${currentAccount.schoolType}",
                     schoolName = "Merianschule-Seligenstadt",
                     onFinishClicked = {
-                        val nextRoute = if (!de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.coursesSetupCompleted) {
-                            AppRoutes.COURSE_SETUP
-                        } else {
-                            AppRoutes.HOME
-                        }
-                        navController.navigate(nextRoute) {
+                        navController.navigate(AppRoutes.HOME) {
                             popUpTo(initialRoute) { inclusive = true }
                         }
                     }
@@ -1041,12 +1034,7 @@ fun App() {
                     gradeAndSchoolType = "Klasse ${currentAccount.className} • ${currentAccount.schoolType}",
                     schoolName = "Merianschule-Seligenstadt",
                     onNextClicked = {
-                        val nextRoute = if (!de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.coursesSetupCompleted) {
-                            AppRoutes.COURSE_SETUP
-                        } else {
-                            AppRoutes.HOME
-                        }
-                        navController.navigate(nextRoute) {
+                        navController.navigate(AppRoutes.HOME) {
                             popUpTo(initialRoute) { inclusive = true }
                         }
                     }

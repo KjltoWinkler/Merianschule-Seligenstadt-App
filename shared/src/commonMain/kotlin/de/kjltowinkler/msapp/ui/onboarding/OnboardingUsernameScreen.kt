@@ -149,7 +149,11 @@ fun OnboardingUsernameScreen(
                     }
             )
 
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+
+            SchoolSelectorField(useDesktopColors = false)
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             val customErrorColor = Color(0xFFFF7164)
 

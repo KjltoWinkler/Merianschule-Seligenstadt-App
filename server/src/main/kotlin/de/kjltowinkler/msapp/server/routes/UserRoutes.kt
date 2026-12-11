@@ -3,7 +3,8 @@ package de.kjltowinkler.msapp.server.routes
 import de.kjltowinkler.msapp.data.auth.SimpleApiResponse
 import de.kjltowinkler.msapp.data.courses.UserCourse
 import de.kjltowinkler.msapp.data.settings.UserSettings
-import de.kjltowinkler.msapp.server.config.ServerConfig
+import de.kjltowinkler.msapp.server.database.SchoolManager
+import de.kjltowinkler.msapp.server.database.currentSchoolId
 import de.kjltowinkler.msapp.server.repository.CourseServerRepository
 import de.kjltowinkler.msapp.server.repository.SettingsServerRepository
 import de.kjltowinkler.msapp.server.repository.UserRepository
@@ -14,6 +15,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.http.content.streamProvider
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
@@ -241,8 +244,9 @@ fun Route.userRoutes() {
                 }
 
                 try {
-                    ServerConfig.ensureAvatarsDirectory()
-                    val avatarsDir = File(ServerConfig.avatarsDir)
+                    val schoolId = currentSchoolId()
+                    SchoolManager.ensureSchoolDirectories(schoolId)
+                    val avatarsDir = File(SchoolManager.getPaths(schoolId).avatarsDir)
 
                     // Alte Avatar-Dateien dieses Benutzers löschen
                     val existing = avatarsDir.listFiles { _, name ->
@@ -254,7 +258,8 @@ fun Route.userRoutes() {
                     targetFile.writeBytes(bytes)
 
                     val timestamp = System.currentTimeMillis()
-                    val avatarUrl = "/api/user/avatar/$userId?v=$timestamp"
+                    val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "&schoolId=$schoolId" else ""
+                    val avatarUrl = "/api/user/avatar/$userId?v=$timestamp$schoolParam"
 
                     val updatedUser = UserRepository.updateAvatar(userId, avatarType = "custom", avatarUrl = avatarUrl)
                     if (updatedUser != null) {
@@ -279,7 +284,7 @@ fun Route.userRoutes() {
                 }
 
                 try {
-                    val avatarsDir = File(ServerConfig.avatarsDir)
+                    val avatarsDir = File(SchoolManager.getPaths(currentSchoolId()).avatarsDir)
                     val existing = avatarsDir.listFiles { _, name ->
                         name.startsWith("${userId}.")
                     }
@@ -301,36 +306,32 @@ fun Route.userRoutes() {
 
         // GET /api/user/avatar/{userId} (Öffentlich abrufbar für Profilanzeige & geteilte Aufgabenlisten)
         get("/avatar/{userId}") {
-            val targetUserId = call.parameters["userId"] ?: return@get call.respond(HttpStatusCode.BadRequest, "User-ID fehlt.")
-            // Pfad-Traversal-Schutz: Nur Alphanumerik, Unterstrich und Bindestrich erlauben
-            if (!targetUserId.matches(Regex("^[a-zA-Z0-9_-]+$"))) {
-                call.respond(HttpStatusCode.BadRequest, "Ungültige User-ID.")
-                return@get
-            }
+            call.withResolvedSchool { schoolId ->
+                val targetUserId = call.parameters["userId"] ?: return@withResolvedSchool call.respond(HttpStatusCode.BadRequest, "User-ID fehlt.")
+                // Pfad-Traversal-Schutz: Nur Alphanumerik, Unterstrich und Bindestrich erlauben
+                if (!targetUserId.matches(Regex("^[a-zA-Z0-9_-]+$"))) {
+                    call.respond(HttpStatusCode.BadRequest, "Ungültige User-ID.")
+                    return@withResolvedSchool
+                }
 
-            val avatarsDir = File(ServerConfig.avatarsDir)
-            val candidateFiles = listOf(
-                File(avatarsDir, "$targetUserId.jpg"),
-                File(avatarsDir, "$targetUserId.jpeg"),
-                File(avatarsDir, "$targetUserId.png"),
-                File(avatarsDir, "$targetUserId.webp")
-            )
-            val file = candidateFiles.firstOrNull { it.exists() && it.isFile }
-            if (file == null) {
-                call.respond(HttpStatusCode.NotFound, "Profilbild nicht vorhanden.")
-                return@get
-            }
+                val avatarsDir = File(SchoolManager.getPaths(schoolId).avatarsDir)
+                val candidateFiles = listOf(
+                    File(avatarsDir, "$targetUserId.jpg"),
+                    File(avatarsDir, "$targetUserId.jpeg"),
+                    File(avatarsDir, "$targetUserId.png"),
+                    File(avatarsDir, "$targetUserId.webp")
+                )
+                val file = candidateFiles.firstOrNull { it.exists() && it.isFile }
+                if (file == null) {
+                    call.respond(HttpStatusCode.NotFound, "Profilbild nicht vorhanden.")
+                    return@withResolvedSchool
+                }
 
-            val contentType = when (file.extension.lowercase()) {
-                "png" -> ContentType.Image.PNG
-                "webp" -> ContentType("image", "webp")
-                else -> ContentType.Image.JPEG
+                call.response.header(HttpHeaders.CacheControl, "private, max-age=86400, must-revalidate")
+                call.response.header(HttpHeaders.ETag, "\"${file.lastModified()}\"")
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.respondFile(file)
             }
-
-            call.response.header(HttpHeaders.CacheControl, "private, max-age=86400, must-revalidate")
-            call.response.header(HttpHeaders.ETag, "\"${file.lastModified()}\"")
-            call.response.header("X-Content-Type-Options", "nosniff")
-            call.respondFile(file)
         }
     }
 

@@ -8,6 +8,8 @@ import de.kjltowinkler.msapp.server.security.JwtService
 import de.kjltowinkler.msapp.server.websocket.TaskWebSocketManager
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
@@ -27,12 +29,13 @@ fun Route.taskRoutes() {
         val token = call.request.queryParameters["token"]
             ?: call.request.headers["Authorization"]?.removePrefix("Bearer ")?.trim()
 
-        val userId = if (!token.isNullOrBlank()) JwtService.verifyToken(token) else null
-        val effectiveUserId = userId ?: "anon_${java.util.UUID.randomUUID()}"
+        val verified = if (!token.isNullOrBlank()) JwtService.verifyTokenWithSchool(token) else null
+        val effectiveUserId = verified?.first ?: "anon_${java.util.UUID.randomUUID()}"
+        val schoolId = verified?.second ?: call.resolveSchoolId()
 
-        TaskWebSocketManager.register(effectiveUserId, this)
+        TaskWebSocketManager.register(effectiveUserId, this, schoolId)
         try {
-            send(Frame.Text("""{"event":"connected","userId":"$effectiveUserId"}"""))
+            send(Frame.Text("""{"event":"connected","userId":"$effectiveUserId","schoolId":"$schoolId"}"""))
             for (frame in incoming) {
                 if (frame is Frame.Text) {
                     val text = frame.readText()
@@ -42,7 +45,7 @@ fun Route.taskRoutes() {
                 }
             }
         } finally {
-            TaskWebSocketManager.unregister(effectiveUserId, this)
+            TaskWebSocketManager.unregister(effectiveUserId, this, schoolId)
         }
     }
 

@@ -1,10 +1,13 @@
 package de.kjltowinkler.msapp.server.routes
 
 import de.kjltowinkler.msapp.data.auth.*
+import de.kjltowinkler.msapp.server.database.withSchool
 import de.kjltowinkler.msapp.server.repository.UserRepository
 import de.kjltowinkler.msapp.server.security.JwtService
 import de.kjltowinkler.msapp.server.security.PasswordHasher
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.jwt.JWTPrincipal
 import io.ktor.server.auth.principal
@@ -19,154 +22,164 @@ import io.ktor.server.routing.route
 fun Route.authRoutes() {
     route("/api/auth") {
         post("/check") {
-            val request = runCatching { call.receive<CheckAccountRequest>() }.getOrElse {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Anfrage."))
-                return@post
-            }
+            call.withResolvedSchool {
+                val request = runCatching { call.receive<CheckAccountRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Anfrage."))
+                    return@withResolvedSchool
+                }
 
-            val identifier = request.usernameOrEmail.trim()
-            if (identifier.isBlank()) {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzername oder E-Mail ist erforderlich."))
-                return@post
-            }
+                val identifier = request.usernameOrEmail.trim()
+                if (identifier.isBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzername oder E-Mail ist erforderlich."))
+                    return@withResolvedSchool
+                }
 
-            val user = UserRepository.findByUsernameOrEmail(identifier)
-            if (user != null) {
-                call.respond(HttpStatusCode.OK, CheckAccountResponse(
-                    exists = true,
-                    username = user.username,
-                    email = user.email,
-                    fullName = user.fullName,
-                    className = user.className,
-                    schoolType = user.schoolType,
-                    classTeacher = user.classTeacher,
-                    avatarType = user.avatarType,
-                    avatarColorHex = user.avatarColorHex,
-                    avatarUrl = user.avatarUrl,
-                    studentId = user.studentId,
-                    hasCustomPassword = user.hasCustomPassword,
-                    isTwoFactorEnabled = user.isTwoFactorEnabled
-                ))
-            } else {
-                call.respond(HttpStatusCode.NotFound, CheckAccountResponse(
-                    exists = false,
-                    message = "Dieser Account existiert nicht."
-                ))
+                val user = UserRepository.findByUsernameOrEmail(identifier)
+                if (user != null) {
+                    call.respond(HttpStatusCode.OK, CheckAccountResponse(
+                        exists = true,
+                        username = user.username,
+                        email = user.email,
+                        fullName = user.fullName,
+                        className = user.className,
+                        schoolType = user.schoolType,
+                        classTeacher = user.classTeacher,
+                        avatarType = user.avatarType,
+                        avatarColorHex = user.avatarColorHex,
+                        avatarUrl = user.avatarUrl,
+                        studentId = user.studentId,
+                        hasCustomPassword = user.hasCustomPassword,
+                        isTwoFactorEnabled = user.isTwoFactorEnabled
+                    ))
+                } else {
+                    call.respond(HttpStatusCode.NotFound, CheckAccountResponse(
+                        exists = false,
+                        message = "Dieser Account existiert nicht."
+                    ))
+                }
             }
         }
 
         get("/check") {
-            val identifier = call.request.queryParameters["usernameOrEmail"]?.trim()
-            if (identifier.isNullOrBlank()) {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzername oder E-Mail ist erforderlich."))
-                return@get
-            }
+            call.withResolvedSchool {
+                val identifier = call.request.queryParameters["usernameOrEmail"]?.trim()
+                if (identifier.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzername oder E-Mail ist erforderlich."))
+                    return@withResolvedSchool
+                }
 
-            val user = UserRepository.findByUsernameOrEmail(identifier)
-            if (user != null) {
-                call.respond(HttpStatusCode.OK, CheckAccountResponse(
-                    exists = true,
-                    username = user.username,
-                    email = user.email,
-                    fullName = user.fullName,
-                    className = user.className,
-                    schoolType = user.schoolType,
-                    classTeacher = user.classTeacher,
-                    avatarType = user.avatarType,
-                    avatarColorHex = user.avatarColorHex,
-                    avatarUrl = user.avatarUrl,
-                    studentId = user.studentId,
-                    hasCustomPassword = user.hasCustomPassword,
-                    isTwoFactorEnabled = user.isTwoFactorEnabled
-                ))
-            } else {
-                call.respond(HttpStatusCode.NotFound, CheckAccountResponse(
-                    exists = false,
-                    message = "Dieser Account existiert nicht."
-                ))
+                val user = UserRepository.findByUsernameOrEmail(identifier)
+                if (user != null) {
+                    call.respond(HttpStatusCode.OK, CheckAccountResponse(
+                        exists = true,
+                        username = user.username,
+                        email = user.email,
+                        fullName = user.fullName,
+                        className = user.className,
+                        schoolType = user.schoolType,
+                        classTeacher = user.classTeacher,
+                        avatarType = user.avatarType,
+                        avatarColorHex = user.avatarColorHex,
+                        avatarUrl = user.avatarUrl,
+                        studentId = user.studentId,
+                        hasCustomPassword = user.hasCustomPassword,
+                        isTwoFactorEnabled = user.isTwoFactorEnabled
+                    ))
+                } else {
+                    call.respond(HttpStatusCode.NotFound, CheckAccountResponse(
+                        exists = false,
+                        message = "Dieser Account existiert nicht."
+                    ))
+                }
             }
         }
 
         post("/set-initial-password") {
-            val req = runCatching { call.receive<SetInitialPasswordRequest>() }.getOrElse {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Anfrage."))
-                return@post
+            call.withResolvedSchool { schoolId ->
+                val req = runCatching { call.receive<SetInitialPasswordRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Anfrage."))
+                    return@withResolvedSchool
+                }
+
+                val user = UserRepository.findByUsernameOrEmail(req.usernameOrEmail.trim())
+                if (user == null || !PasswordHasher.verifyPassword(req.initialPassword, user.passwordSalt, user.passwordHash)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Das Einmal-Passwort ist nicht korrekt."))
+                    return@withResolvedSchool
+                }
+
+                if (req.newPassword.trim().length < 6) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Das neue Passwort muss mindestens 6 Zeichen lang sein."))
+                    return@withResolvedSchool
+                }
+
+                val newSalt = PasswordHasher.generateSalt()
+                val newHash = PasswordHasher.hashPassword(req.newPassword.trim(), newSalt)
+                UserRepository.updatePassword(user.id, newHash, newSalt)
+                UserRepository.setHasCustomPassword(user.id, true)
+
+                val updatedUser = UserRepository.findById(user.id) ?: user
+                val token = JwtService.generateToken(user.id, user.username, user.role, schoolId)
+                call.respond(HttpStatusCode.OK, AuthResponse(token, updatedUser.toDto()))
             }
-
-            val user = UserRepository.findByUsernameOrEmail(req.usernameOrEmail.trim())
-            if (user == null || !PasswordHasher.verifyPassword(req.initialPassword, user.passwordSalt, user.passwordHash)) {
-                call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Das Einmal-Passwort ist nicht korrekt."))
-                return@post
-            }
-
-            if (req.newPassword.trim().length < 6) {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Das neue Passwort muss mindestens 6 Zeichen lang sein."))
-                return@post
-            }
-
-            val newSalt = PasswordHasher.generateSalt()
-            val newHash = PasswordHasher.hashPassword(req.newPassword.trim(), newSalt)
-            UserRepository.updatePassword(user.id, newHash, newSalt)
-            UserRepository.setHasCustomPassword(user.id, true)
-
-            val updatedUser = UserRepository.findById(user.id) ?: user
-            val token = JwtService.generateToken(user.id, user.username, user.role)
-            call.respond(HttpStatusCode.OK, AuthResponse(token, updatedUser.toDto()))
         }
 
         post("/register") {
-            val request = runCatching { call.receive<RegisterRequest>() }.getOrElse {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Registrierungsdaten."))
-                return@post
-            }
+            call.withResolvedSchool { schoolId ->
+                val request = runCatching { call.receive<RegisterRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Registrierungsdaten."))
+                    return@withResolvedSchool
+                }
 
-            if (request.username.isBlank() || request.password.isBlank() || request.email.isBlank()) {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzername, E-Mail und Passwort sind erforderlich."))
-                return@post
-            }
+                if (request.username.isBlank() || request.password.isBlank() || request.email.isBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Benutzername, E-Mail und Passwort sind erforderlich."))
+                    return@withResolvedSchool
+                }
 
-            try {
-                val user = UserRepository.createUser(request)
-                val token = JwtService.generateToken(user.id, user.username, user.role)
-                call.respond(HttpStatusCode.Created, AuthResponse(token, user.toDto()))
-            } catch (e: IllegalArgumentException) {
-                call.respond(HttpStatusCode.Conflict, SimpleApiResponse(false, e.message ?: "Benutzer existiert bereits."))
-            } catch (e: Exception) {
-                call.respond(HttpStatusCode.InternalServerError, SimpleApiResponse(false, "Fehler bei der Registrierung: ${e.message}"))
+                try {
+                    val user = UserRepository.createUser(request)
+                    val token = JwtService.generateToken(user.id, user.username, user.role, schoolId)
+                    call.respond(HttpStatusCode.Created, AuthResponse(token, user.toDto()))
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.Conflict, SimpleApiResponse(false, e.message ?: "Benutzer existiert bereits."))
+                } catch (e: Exception) {
+                    call.respond(HttpStatusCode.InternalServerError, SimpleApiResponse(false, "Fehler bei der Registrierung: ${e.message}"))
+                }
             }
         }
 
         post("/login") {
-            val request = runCatching { call.receive<LoginRequest>() }.getOrElse {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Anmeldedaten."))
-                return@post
-            }
+            call.withResolvedSchool { schoolId ->
+                val request = runCatching { call.receive<LoginRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Anmeldedaten."))
+                    return@withResolvedSchool
+                }
 
-            val user = UserRepository.findByUsernameOrEmail(request.usernameOrEmail.trim())
-            if (user == null) {
-                call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Benutzername/E-Mail oder Passwort ist falsch."))
-                return@post
-            }
+                val user = UserRepository.findByUsernameOrEmail(request.usernameOrEmail.trim())
+                if (user == null) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Benutzername/E-Mail oder Passwort ist falsch."))
+                    return@withResolvedSchool
+                }
 
-            val passwordValid = PasswordHasher.verifyPassword(request.password, user.passwordSalt, user.passwordHash)
-            if (!passwordValid) {
-                call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Benutzername/E-Mail oder Passwort ist falsch."))
-                return@post
-            }
+                val passwordValid = PasswordHasher.verifyPassword(request.password, user.passwordSalt, user.passwordHash)
+                if (!passwordValid) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Benutzername/E-Mail oder Passwort ist falsch."))
+                    return@withResolvedSchool
+                }
 
-            // Prüfe, ob 2FA für diesen Account aktiv ist
-            if (user.isTwoFactorEnabled && !user.twoFactorSecret.isNullOrBlank()) {
-                val tempToken = JwtService.generate2FaTempToken(user.id, user.username)
-                call.respond(HttpStatusCode.OK, AuthResponse(
-                    requiresTwoFactor = true,
-                    tempToken = tempToken,
-                    user = user.toDto()
-                ))
-                return@post
-            }
+                // Prüfe, ob 2FA für diesen Account aktiv ist
+                if (user.isTwoFactorEnabled && !user.twoFactorSecret.isNullOrBlank()) {
+                    val tempToken = JwtService.generate2FaTempToken(user.id, user.username, schoolId)
+                    call.respond(HttpStatusCode.OK, AuthResponse(
+                        requiresTwoFactor = true,
+                        tempToken = tempToken,
+                        user = user.toDto()
+                    ))
+                    return@withResolvedSchool
+                }
 
-            val token = JwtService.generateToken(user.id, user.username, user.role)
-            call.respond(HttpStatusCode.OK, AuthResponse(token, user.toDto()))
+                val token = JwtService.generateToken(user.id, user.username, user.role, schoolId)
+                call.respond(HttpStatusCode.OK, AuthResponse(token, user.toDto()))
+            }
         }
 
         post("/2fa/verify-login") {
@@ -175,28 +188,30 @@ fun Route.authRoutes() {
                 return@post
             }
 
-            val userClaims = JwtService.verify2FaTempToken(req.tempToken)
+            val userClaims = JwtService.verify2FaTempTokenWithSchool(req.tempToken)
             if (userClaims == null) {
                 call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Deine 2FA-Sitzung ist abgelaufen. Bitte melde dich erneut an."))
                 return@post
             }
 
-            val (userId, _) = userClaims
-            val user = UserRepository.findById(userId)
-            if (user == null || !user.isTwoFactorEnabled || user.twoFactorSecret.isNullOrBlank()) {
-                call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "2FA ist für diesen Account nicht aktiv."))
-                return@post
-            }
+            val (userId, _, schoolId) = userClaims
+            withSchool(schoolId) {
+                val user = UserRepository.findById(userId)
+                if (user == null || !user.isTwoFactorEnabled || user.twoFactorSecret.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "2FA ist für diesen Account nicht aktiv."))
+                    return@withSchool
+                }
 
-            val cleanCode = req.code.filter { it.isDigit() }
-            val isValid = de.kjltowinkler.msapp.server.security.TotpService.verifyCode(user.twoFactorSecret, cleanCode)
-            if (!isValid) {
-                call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Der Bestätigungscode ist ungültig oder abgelaufen."))
-                return@post
-            }
+                val cleanCode = req.code.filter { it.isDigit() }
+                val isValid = de.kjltowinkler.msapp.server.security.TotpService.verifyCode(user.twoFactorSecret, cleanCode)
+                if (!isValid) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Der Bestätigungscode ist ungültig oder abgelaufen."))
+                    return@withSchool
+                }
 
-            val token = JwtService.generateToken(user.id, user.username, user.role)
-            call.respond(HttpStatusCode.OK, AuthResponse(token = token, user = user.toDto()))
+                val token = JwtService.generateToken(user.id, user.username, user.role, schoolId)
+                call.respond(HttpStatusCode.OK, AuthResponse(token = token, user = user.toDto()))
+            }
         }
 
         authenticate("auth-jwt") {

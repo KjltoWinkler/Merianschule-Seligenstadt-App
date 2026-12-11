@@ -6,8 +6,9 @@ import de.kjltowinkler.msapp.data.timetable.TeacherInfo
 import de.kjltowinkler.msapp.data.timetable.TimetableDay
 import de.kjltowinkler.msapp.data.timetable.TimetableLesson
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
-import de.kjltowinkler.msapp.server.config.ServerConfig
 import de.kjltowinkler.msapp.server.database.DatabaseFactory
+import de.kjltowinkler.msapp.server.database.SchoolManager
+import de.kjltowinkler.msapp.server.database.currentSchoolId
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -21,8 +22,10 @@ object TimetableServerRepository {
         encodeDefaults = true
     }
 
-    private fun getJsonFile(className: String): File = 
-        File(ServerConfig.dataDir, "timetable_${className.lowercase().replace(" ", "_")}.json")
+    private fun getJsonFile(className: String, schoolId: String): File {
+        SchoolManager.ensureSchoolDirectories(schoolId)
+        return File(SchoolManager.getPaths(schoolId).dataDir, "timetable_${className.lowercase().replace(" ", "_")}.json")
+    }
 
     suspend fun initDefaultsIfEmpty() {
         val count = getCount()
@@ -121,7 +124,9 @@ object TimetableServerRepository {
         days: Map<String, List<TimetableLesson>>,
         validFor: String = "",
         rawJsonContent: String? = null
-    ): Int = DatabaseFactory.query { conn ->
+    ): Int {
+        val schoolId = currentSchoolId()
+        return DatabaseFactory.query(schoolId) { conn ->
         val now = System.currentTimeMillis()
         val normalizedClass = className.trim().uppercase()
 
@@ -157,16 +162,16 @@ object TimetableServerRepository {
 
         // Persist file backup to disk
         try {
-            ServerConfig.ensureDataDirectory()
             val textToSave = rawJsonContent ?: json.encodeToString(
                 ClassTimetableDto(className = normalizedClass, days = days, lastUpdated = now, validFor = validFor)
             )
-            getJsonFile(normalizedClass).writeText(textToSave)
+            getJsonFile(normalizedClass, schoolId).writeText(textToSave)
         } catch (e: Exception) {
             println("Fehler beim Speichern der timetable_${normalizedClass}.json: ${e.message}")
         }
 
         count
+        }
     }
 
     suspend fun getAllClassesWithTimetables(): List<ClassTimetableSummary> = DatabaseFactory.query { conn ->
@@ -194,17 +199,20 @@ object TimetableServerRepository {
         }
     }
 
-    suspend fun deleteClassTimetable(className: String): Boolean = DatabaseFactory.query { conn ->
-        val normalized = className.trim().uppercase()
-        val deleted = conn.prepareStatement("DELETE FROM timetables WHERE upper(class_name) = ?;").use { stmt ->
-            stmt.setString(1, normalized)
-            stmt.executeUpdate() > 0
+    suspend fun deleteClassTimetable(className: String): Boolean {
+        val schoolId = currentSchoolId()
+        return DatabaseFactory.query(schoolId) { conn ->
+            val normalized = className.trim().uppercase()
+            val deleted = conn.prepareStatement("DELETE FROM timetables WHERE upper(class_name) = ?;").use { stmt ->
+                stmt.setString(1, normalized)
+                stmt.executeUpdate() > 0
+            }
+            try {
+                val file = getJsonFile(normalized, schoolId)
+                if (file.exists()) file.delete()
+            } catch (_: Exception) {}
+            deleted
         }
-        try {
-            val file = getJsonFile(normalized)
-            if (file.exists()) file.delete()
-        } catch (_: Exception) {}
-        deleted
     }
 
     fun normalizeTeacherAvatarKey(code: String): String {
@@ -230,10 +238,10 @@ object TimetableServerRepository {
         return null
     }
 
-    fun getTeacherAvatarFile(code: String): File? {
+    suspend fun getTeacherAvatarFile(code: String): File? {
         val safeCode = normalizeTeacherAvatarKey(code)
         if (safeCode.isBlank()) return null
-        val avatarsDir = File(ServerConfig.avatarsDir)
+        val avatarsDir = File(SchoolManager.getPaths(currentSchoolId()).avatarsDir)
         if (!avatarsDir.exists()) return null
         val candidateFiles = listOf(
             File(avatarsDir, "teacher_${safeCode}.jpg"),
@@ -244,23 +252,25 @@ object TimetableServerRepository {
         return candidateFiles.firstOrNull { it.exists() && it.isFile }
     }
 
-    fun saveTeacherAvatar(code: String, ext: String, bytes: ByteArray): String {
-        ServerConfig.ensureAvatarsDirectory()
+    suspend fun saveTeacherAvatar(code: String, ext: String, bytes: ByteArray): String {
+        val schoolId = currentSchoolId()
+        SchoolManager.ensureSchoolDirectories(schoolId)
         val safeCode = normalizeTeacherAvatarKey(code)
-        val avatarsDir = File(ServerConfig.avatarsDir)
+        val avatarsDir = File(SchoolManager.getPaths(schoolId).avatarsDir)
         avatarsDir.listFiles { _, name ->
             name.startsWith("teacher_${safeCode}.")
         }?.forEach { it.delete() }
 
         val targetFile = File(avatarsDir, "teacher_${safeCode}.${ext}")
         targetFile.writeBytes(bytes)
-        return "/api/timetable/teachers/avatar/${safeCode}?v=${targetFile.lastModified()}"
+        val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "&schoolId=$schoolId" else ""
+        return "/api/timetable/teachers/avatar/${safeCode}?v=${targetFile.lastModified()}$schoolParam"
     }
 
-    fun deleteTeacherAvatar(code: String): Boolean {
+    suspend fun deleteTeacherAvatar(code: String): Boolean {
         val safeCode = normalizeTeacherAvatarKey(code)
         if (safeCode.isBlank()) return false
-        val avatarsDir = File(ServerConfig.avatarsDir)
+        val avatarsDir = File(SchoolManager.getPaths(currentSchoolId()).avatarsDir)
         if (!avatarsDir.exists()) return false
         var deleted = false
         avatarsDir.listFiles { _, name ->
@@ -272,12 +282,14 @@ object TimetableServerRepository {
     }
 
     suspend fun getTeacherDirectory(): Map<String, TeacherInfo> {
+        val schoolId = currentSchoolId()
+        val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "&schoolId=$schoolId" else ""
         return TimetableRepository.teacherDirectory.mapValues { (code, info) ->
             val safeCode = normalizeTeacherAvatarKey(code)
             val avatarFile = getTeacherAvatarFile(code)
             when {
                 avatarFile != null -> info.copy(
-                    avatarUrl = "/api/timetable/teachers/avatar/${safeCode}?v=${avatarFile.lastModified()}"
+                    avatarUrl = "/api/timetable/teachers/avatar/${safeCode}?v=${avatarFile.lastModified()}$schoolParam"
                 )
                 getBundledTeacherAvatar(code) != null -> info.copy(
                     avatarUrl = "/api/timetable/teachers/avatar/${safeCode}?v=1"
@@ -291,7 +303,7 @@ object TimetableServerRepository {
      * Lädt https://merianschule-seligenstadt.de/kollegium/, überspringt Platzhalter-Silhouetten
      * und ordnet echte Porträts per Name den bekannten Lehrkräften zu.
      */
-    fun syncAvatarsFromSchoolWebsite(): String {
+    suspend fun syncAvatarsFromSchoolWebsite(): String {
         val url = java.net.URI("https://merianschule-seligenstadt.de/kollegium/").toURL()
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
             requestMethod = "GET"

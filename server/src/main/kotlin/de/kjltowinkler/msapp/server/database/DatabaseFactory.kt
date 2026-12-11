@@ -6,30 +6,69 @@ import de.kjltowinkler.msapp.server.config.ServerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.sql.Connection
-import javax.sql.DataSource
+import java.util.concurrent.ConcurrentHashMap
 
 object DatabaseFactory {
-    private var dataSource: HikariDataSource? = null
+    private val dataSources = ConcurrentHashMap<String, HikariDataSource>()
 
     fun init() {
         ServerConfig.ensureDataDirectory()
         ServerConfig.ensureAvatarsDirectory()
         ServerConfig.ensureNewsImagesDirectory()
 
+        SchoolManager.initRegistry()
+        initSchool(SchoolManager.DEFAULT_SCHOOL_ID, seedNews = true)
+    }
+
+    @Synchronized
+    fun initSchool(schoolId: String, seedNews: Boolean = false): HikariDataSource {
+        val paths = SchoolManager.getPaths(schoolId)
+        SchoolManager.ensureSchoolDirectories(schoolId)
+
+        val existing = dataSources[schoolId]
+        if (existing != null && !existing.isClosed) {
+            if (existing.jdbcUrl == "jdbc:sqlite:${paths.dbPath}") {
+                return existing
+            }
+            existing.close()
+            dataSources.remove(schoolId)
+        }
+
         val config = HikariConfig().apply {
-            jdbcUrl = "jdbc:sqlite:${ServerConfig.dbPath}"
+            jdbcUrl = "jdbc:sqlite:${paths.dbPath}"
             driverClassName = "org.sqlite.JDBC"
             maximumPoolSize = 10
             isAutoCommit = true
             transactionIsolation = "TRANSACTION_SERIALIZABLE"
-            poolName = "MerianschuleSQLitePool"
+            poolName = "NotesPlusSQLitePool-$schoolId"
         }
 
         val ds = HikariDataSource(config)
-        dataSource = ds
+        dataSources[schoolId] = ds
 
         ds.connection.use { conn ->
-            conn.createStatement().use { stmt ->
+            initSchema(conn)
+        }
+
+        if (seedNews) {
+            kotlinx.coroutines.runBlocking {
+                withSchool(schoolId) {
+                    de.kjltowinkler.msapp.server.repository.NewsServerRepository.seedInitialNewsIfEmpty()
+                }
+            }
+        }
+        return ds
+    }
+
+    @Synchronized
+    fun closeSchool(schoolId: String) {
+        dataSources.remove(schoolId)?.let { ds ->
+            if (!ds.isClosed) ds.close()
+        }
+    }
+
+    private fun initSchema(conn: Connection) {
+        conn.createStatement().use { stmt ->
                 stmt.execute("PRAGMA journal_mode = WAL;")
                 stmt.execute("PRAGMA busy_timeout = 5000;")
                 stmt.execute("PRAGMA foreign_keys = ON;")
@@ -366,18 +405,16 @@ object DatabaseFactory {
                         updated_at INTEGER NOT NULL
                     );
                 """.trimIndent())
-            }
-        }
-
-        kotlinx.coroutines.runBlocking {
-            de.kjltowinkler.msapp.server.repository.NewsServerRepository.seedInitialNewsIfEmpty()
         }
     }
 
-    suspend fun <T> query(block: (Connection) -> T): T = withContext(Dispatchers.IO) {
-        val ds = dataSource ?: error("DatabaseFactory is not initialized yet!")
-        ds.connection.use { conn ->
-            block(conn)
+    suspend fun <T> query(schoolId: String? = null, block: (Connection) -> T): T {
+        val targetSchoolId = schoolId ?: currentSchoolId()
+        return withContext(Dispatchers.IO) {
+            val ds = dataSources[targetSchoolId] ?: initSchool(targetSchoolId, seedNews = false)
+            ds.connection.use { conn ->
+                block(conn)
+            }
         }
     }
 }

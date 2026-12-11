@@ -4,6 +4,8 @@ import de.kjltowinkler.msapp.data.auth.SimpleApiResponse
 import de.kjltowinkler.msapp.data.news.CreateNewsRequest
 import de.kjltowinkler.msapp.data.news.NewsItem
 import de.kjltowinkler.msapp.server.config.ServerConfig
+import de.kjltowinkler.msapp.server.database.SchoolManager
+import de.kjltowinkler.msapp.server.database.currentSchoolId
 import de.kjltowinkler.msapp.server.repository.NewsServerRepository
 import de.kjltowinkler.msapp.server.security.JwtService
 import io.ktor.http.ContentType
@@ -13,6 +15,8 @@ import io.ktor.http.content.PartData
 import io.ktor.http.content.forEachPart
 import io.ktor.http.content.streamProvider
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.request.header
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveMultipart
@@ -70,7 +74,7 @@ fun Route.newsRoutes() {
         get("/images/{filename}") {
             val filename = call.parameters["filename"] ?: return@get call.respond(HttpStatusCode.BadRequest, "Dateiname fehlt.")
             val safeName = File(filename).name
-            val file = File(ServerConfig.newsImagesDir, safeName)
+            val file = File(SchoolManager.getPaths(currentSchoolId()).newsImagesDir, safeName)
             if (file.exists() && file.isFile) {
                 call.respondFile(file)
             } else {
@@ -205,14 +209,16 @@ fun Route.newsRoutes() {
                 return@post call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Zugriff erforderlich."))
             }
             try {
-                ServerConfig.ensureNewsImagesDirectory()
+                val schoolId = currentSchoolId()
+                SchoolManager.ensureSchoolDirectories(schoolId)
+                val newsImagesDir = SchoolManager.getPaths(schoolId).newsImagesDir
                 var savedFileName: String? = null
                 val multipart = call.receiveMultipart()
                 multipart.forEachPart { part ->
                     if (part is PartData.FileItem) {
                         val ext = part.originalFileName?.substringAfterLast('.', "png") ?: "png"
                         val fileName = "news_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.$ext"
-                        val file = File(ServerConfig.newsImagesDir, fileName)
+                        val file = File(newsImagesDir, fileName)
                         part.streamProvider().use { input ->
                             file.outputStream().use { output ->
                                 input.copyTo(output)
@@ -224,7 +230,8 @@ fun Route.newsRoutes() {
                 }
 
                 if (savedFileName != null) {
-                    call.respond(mapOf("imageUrl" to "/api/news/images/$savedFileName"))
+                    val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "?schoolId=$schoolId" else ""
+                    call.respond(mapOf("imageUrl" to "/api/news/images/$savedFileName$schoolParam"))
                 } else {
                     call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Keine Bilddatei empfangen."))
                 }

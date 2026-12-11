@@ -3,6 +3,8 @@ package de.kjltowinkler.msapp.server.routes
 import de.kjltowinkler.msapp.server.repository.SubstitutionServerRepository
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
@@ -28,12 +30,13 @@ fun Route.substitutionRoutes() {
         webSocket("/ws") {
             val token = call.request.queryParameters["token"]
                 ?: call.request.headers["Authorization"]?.removePrefix("Bearer ")?.trim()
-            val userId = if (!token.isNullOrBlank()) JwtService.verifyToken(token) else null
-            val effectiveUserId = userId ?: "anon_${java.util.UUID.randomUUID()}"
+            val verified = if (!token.isNullOrBlank()) JwtService.verifyTokenWithSchool(token) else null
+            val effectiveUserId = verified?.first ?: "anon_${java.util.UUID.randomUUID()}"
+            val schoolId = verified?.second ?: call.resolveSchoolId()
 
-            TaskWebSocketManager.register(effectiveUserId, this)
+            TaskWebSocketManager.register(effectiveUserId, this, schoolId)
             try {
-                send(Frame.Text("""{"event":"connected","userId":"$effectiveUserId"}"""))
+                send(Frame.Text("""{"event":"connected","userId":"$effectiveUserId","schoolId":"$schoolId"}"""))
                 for (frame in incoming) {
                     if (frame is Frame.Text) {
                         val text = frame.readText()
@@ -43,7 +46,7 @@ fun Route.substitutionRoutes() {
                     }
                 }
             } finally {
-                TaskWebSocketManager.unregister(effectiveUserId, this)
+                TaskWebSocketManager.unregister(effectiveUserId, this, schoolId)
             }
         }
         get {
@@ -53,7 +56,8 @@ fun Route.substitutionRoutes() {
             // Wenn Anmeldedaten vorhanden sind und die Daten älter als 5 Minuten sind (oder forceRefresh verlangt wird):
             // Synchronisiere automatisch mit Schulportal Hessen
             val syncService = de.kjltowinkler.msapp.server.service.SchulportalSyncService
-            if (syncService.hasCredentials && (forceRefresh || System.currentTimeMillis() - syncService.lastSyncTimestamp > 5 * 60 * 1000L)) {
+            val syncStatus = syncService.getStatus()
+            if (syncStatus.hasCredentials && (forceRefresh || System.currentTimeMillis() - syncStatus.lastSyncTimestamp > 5 * 60 * 1000L)) {
                 try {
                     syncService.syncNow(force = forceRefresh)
                 } catch (e: Exception) {
@@ -67,8 +71,9 @@ fun Route.substitutionRoutes() {
                 SubstitutionServerRepository.getAll()
             }
 
-            val syncTs = if (syncService.lastSyncTimestamp > 0) {
-                syncService.lastSyncTimestamp
+            val latestSyncStatus = syncService.getStatus()
+            val syncTs = if (latestSyncStatus.lastSyncTimestamp > 0) {
+                latestSyncStatus.lastSyncTimestamp
             } else {
                 SubstitutionServerRepository.getLastUpdated()
             }
@@ -102,7 +107,7 @@ fun Route.substitutionRoutes() {
             val lastUpdated = SubstitutionServerRepository.getLastUpdated()
             val iso = if (lastUpdated > 0) java.time.Instant.ofEpochMilli(lastUpdated).toString() else ""
             val text = SubstitutionServerRepository.getLastUpdatedText().ifBlank {
-                de.kjltowinkler.msapp.server.service.SchulportalSyncService.lastSyncText
+                de.kjltowinkler.msapp.server.service.SchulportalSyncService.getStatus().lastSyncText
             }
             call.respond(HttpStatusCode.OK, SubstitutionMetaResponse(count, lastUpdated, iso, text))
         }

@@ -2,8 +2,9 @@ package de.kjltowinkler.msapp.server.repository
 
 import de.kjltowinkler.msapp.data.substitution.SubstitutionEntry
 import de.kjltowinkler.msapp.data.substitution.SubstitutionRepository
-import de.kjltowinkler.msapp.server.config.ServerConfig
 import de.kjltowinkler.msapp.server.database.DatabaseFactory
+import de.kjltowinkler.msapp.server.database.SchoolManager
+import de.kjltowinkler.msapp.server.database.currentSchoolId
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -17,7 +18,11 @@ object SubstitutionServerRepository {
         encodeDefaults = true
     }
 
-    private fun getJsonFile(): File = File(ServerConfig.dataDir, "substitutions.json")
+    private suspend fun getJsonFile(): File {
+        val schoolId = currentSchoolId()
+        SchoolManager.ensureSchoolDirectories(schoolId)
+        return File(SchoolManager.getPaths(schoolId).dataDir, "substitutions.json")
+    }
 
     private fun mapEntry(rs: ResultSet): SubstitutionEntry = SubstitutionEntry(
         id = rs.getString("id"),
@@ -181,7 +186,6 @@ object SubstitutionServerRepository {
 
         // Also persist to disk as backup / easy manual access
         try {
-            ServerConfig.ensureDataDirectory()
             val allEntries = getAll()
             getJsonFile().writeText(json.encodeToString(allEntries))
         } catch (e: Exception) {

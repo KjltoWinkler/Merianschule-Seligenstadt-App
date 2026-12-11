@@ -4,6 +4,8 @@ import de.kjltowinkler.msapp.data.auth.RegisterRequest
 import de.kjltowinkler.msapp.data.auth.SimpleApiResponse
 import de.kjltowinkler.msapp.server.config.ServerConfig
 import de.kjltowinkler.msapp.server.database.DatabaseFactory
+import de.kjltowinkler.msapp.server.database.SchoolManager
+import de.kjltowinkler.msapp.server.database.withSchool
 import de.kjltowinkler.msapp.server.repository.SubstitutionServerRepository
 import de.kjltowinkler.msapp.server.repository.TimetableServerRepository
 import de.kjltowinkler.msapp.server.repository.UserRepository
@@ -20,6 +22,8 @@ import io.ktor.server.plugins.calllogging.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
 import io.ktor.server.plugins.statuspages.*
+import io.ktor.server.request.header
+import io.ktor.server.request.path
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.websocket.WebSockets
@@ -102,6 +106,7 @@ fun Application.module() {
         allowHeader(HttpHeaders.CacheControl)
         allowHeader(HttpHeaders.Pragma)
         allowHeader("X-Admin-Key")
+        allowHeader("X-School-Id")
         allowHeader("X-Client-Instance")
         allowHeader("X-Client-Instance-Id")
         allowMethod(HttpMethod.Options)
@@ -136,6 +141,28 @@ fun Application.module() {
             challenge { _, _ ->
                 call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Token ist ungültig oder abgelaufen."))
             }
+        }
+    }
+
+    intercept(ApplicationCallPipeline.Call) {
+        val path = call.request.path()
+        val schoolId = if (path.startsWith("/api/admin")) {
+            call.resolveSchoolId()
+        } else {
+            val authHeader = call.request.header("Authorization")
+            val tokenSchool = if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                JwtService.verifyTokenWithSchool(authHeader.removePrefix("Bearer ").trim())?.second
+            } else null
+            tokenSchool ?: call.resolveSchoolId()
+        }
+
+        if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID && !SchoolManager.exists(schoolId)) {
+            call.respond(HttpStatusCode.NotFound, SimpleApiResponse(false, "Schule '$schoolId' nicht gefunden."))
+            return@intercept
+        }
+
+        withSchool(schoolId) {
+            proceed()
         }
     }
 
@@ -175,6 +202,7 @@ data class HealthStatusResponse(
         timetableRoutes()
         newsRoutes()
         adminRoutes()
+        schoolRoutes()
         adminWebPanel()
         appUpdateRoutes()
         transitRoutes()

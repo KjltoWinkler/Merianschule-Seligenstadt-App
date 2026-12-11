@@ -7,8 +7,11 @@ import de.kjltowinkler.msapp.data.task.TaskItem
 import de.kjltowinkler.msapp.data.task.TaskList
 import de.kjltowinkler.msapp.server.config.ServerConfig
 import de.kjltowinkler.msapp.server.database.DatabaseFactory
+import de.kjltowinkler.msapp.server.database.SchoolManager
+import de.kjltowinkler.msapp.server.database.withSchool
 import de.kjltowinkler.msapp.server.repository.SubstitutionServerRepository
 import de.kjltowinkler.msapp.server.repository.TaskRepository
+import de.kjltowinkler.msapp.server.repository.TimetableServerRepository
 import de.kjltowinkler.msapp.server.repository.UserRepository
 import de.kjltowinkler.msapp.server.security.JwtService
 import de.kjltowinkler.msapp.server.security.PasswordHasher
@@ -538,6 +541,119 @@ class ServerTest {
         val retrievedReset = UserRepository.findById(user.id)
         assertNotNull(retrievedReset)
         assertNull(retrievedReset.avatarUrl)
+    }
+
+    @Test
+    fun testMultiSchoolIsolation() = runBlocking {
+        val suffix = System.currentTimeMillis()
+        val schoolA = SchoolManager.createSchool(
+            requestedId = "test-school-a-$suffix",
+            name = "Goethe-Gymnasium $suffix",
+            shortName = "Goethe",
+            city = "Frankfurt"
+        )
+        val schoolB = SchoolManager.createSchool(
+            requestedId = "test-school-b-$suffix",
+            name = "Schiller-Schule $suffix",
+            shortName = "Schiller",
+            city = "Hanau"
+        )
+
+        try {
+            // Same username in both schools should succeed without conflict
+            val userA = withSchool(schoolA.id) {
+                UserRepository.createUser(
+                    RegisterRequest("max.mustermann", "max@goethe.de", "Passwort123!", "Max Goethe", "10A")
+                )
+            }
+            val userB = withSchool(schoolB.id) {
+                UserRepository.createUser(
+                    RegisterRequest("max.mustermann", "max@schiller.de", "Passwort456!", "Max Schiller", "10B")
+                )
+            }
+            assertEquals("Max Goethe", userA.fullName)
+            assertEquals("Max Schiller", userB.fullName)
+
+            // Verify JWT carries schoolId
+            val tokenA = JwtService.generateToken(userA.id, userA.username, userA.role, schoolA.id)
+            val verifiedA = JwtService.verifyTokenWithSchool(tokenA)
+            assertNotNull(verifiedA)
+            assertEquals(userA.id, verifiedA.first)
+            assertEquals(schoolA.id, verifiedA.second)
+
+            // Substitutions isolated per school
+            withSchool(schoolA.id) {
+                SubstitutionServerRepository.replaceEntries(
+                    listOf(
+                        SubstitutionEntry(
+                            id = "sub-a-1",
+                            date = "2026-12-11",
+                            dayLabel = "Freitag",
+                            period = "1",
+                            subject = "Mathe",
+                            className = "10A",
+                            type = "Entfall",
+                            details = "Nur Schule A",
+                            roomInfo = "101",
+                            time = "08:00"
+                        )
+                    ),
+                    replaceAll = true
+                )
+            }
+            withSchool(schoolB.id) {
+                SubstitutionServerRepository.replaceEntries(
+                    listOf(
+                        SubstitutionEntry(
+                            id = "sub-b-1",
+                            date = "2026-12-11",
+                            dayLabel = "Freitag",
+                            period = "2",
+                            subject = "Deutsch",
+                            className = "10B",
+                            type = "Vertretung",
+                            details = "Nur Schule B",
+                            roomInfo = "202",
+                            time = "08:50"
+                        )
+                    ),
+                    replaceAll = true
+                )
+            }
+
+            val subsA = withSchool(schoolA.id) { SubstitutionServerRepository.getAll() }
+            val subsB = withSchool(schoolB.id) { SubstitutionServerRepository.getAll() }
+            assertEquals(1, subsA.size)
+            assertEquals("Nur Schule A", subsA.first().details)
+            assertEquals(1, subsB.size)
+            assertEquals("Nur Schule B", subsB.first().details)
+
+            // Timetables isolated per school
+            withSchool(schoolA.id) {
+                TimetableServerRepository.saveClassTimetable(
+                    "09AR",
+                    mapOf("MONDAY" to emptyList()),
+                    validFor = "Goethe-Plan"
+                )
+            }
+            withSchool(schoolB.id) {
+                TimetableServerRepository.saveClassTimetable(
+                    "09AR",
+                    mapOf("MONDAY" to emptyList()),
+                    validFor = "Schiller-Plan"
+                )
+            }
+
+            val ttA = withSchool(schoolA.id) { TimetableServerRepository.getClassTimetable("09AR") }
+            val ttB = withSchool(schoolB.id) { TimetableServerRepository.getClassTimetable("09AR") }
+            assertEquals("Goethe-Plan", ttA.validFor)
+            assertEquals("Schiller-Plan", ttB.validFor)
+        } finally {
+            SchoolManager.deleteSchool(schoolA.id)
+            SchoolManager.deleteSchool(schoolB.id)
+        }
+        assertNull(SchoolManager.getSchool(schoolA.id))
+        assertNull(SchoolManager.getSchool(schoolB.id))
     }
 }
 
