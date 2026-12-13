@@ -431,6 +431,11 @@ fun App() {
                 }
             }
 
+            val currentAccountAvatarBitmap = de.kjltowinkler.msapp.ui.account.rememberAvatarBitmap(currentAccount.avatarUrl)
+            val currentAccountAvatarPainter = remember(currentAccountAvatarBitmap) {
+                currentAccountAvatarBitmap?.let { androidx.compose.ui.graphics.painter.BitmapPainter(it) }
+            }
+
             // NavHost aus Navigation Compose (>= 2.8.0) unterstützt nativ Predictive Back Gesten:
             // 1. Auf dem Root-Screen ist kein vorheriger Screen auf dem Backstack vorhanden,
             //    sodass Android nativ die System-Animation (Back-to-Home) ausführt.
@@ -483,65 +488,76 @@ fun App() {
                 }
             ) {
                 val handleUsernameNext: (String) -> Unit = { enteredUsername ->
-                    val clean = enteredUsername.trim()
-                    if (clean.isNotBlank()) {
-                        val hasOtp = clean.contains("otp", ignoreCase = true) ||
-                                    clean.contains("einmal", ignoreCase = true)
-                        val has2Fa = clean.contains("2fa", ignoreCase = true)
+                    if (!isCheckingUsername) {
+                        val clean = enteredUsername.trim()
+                        if (clean.isNotBlank()) {
+                            val hasOtp = clean.contains("otp", ignoreCase = true) ||
+                                        clean.contains("einmal", ignoreCase = true)
+                            val has2Fa = clean.contains("2fa", ignoreCase = true)
 
-                        if (hasOtp) {
-                            isOnboardingFlow = true
-                            currentAccount = createMockAccount(
-                                enteredUsername = clean,
-                                hasCustomPassword = false,
-                                isTwoFactorEnabled = has2Fa
-                            )
-                            usernameError = null
-                            navController.navigate(AppRoutes.ONE_TIME_PASSWORD)
-                        } else {
-                            isCheckingUsername = true
-                            usernameError = null
+                            if (hasOtp) {
+                                isOnboardingFlow = true
+                                currentAccount = createMockAccount(
+                                    enteredUsername = clean,
+                                    hasCustomPassword = false,
+                                    isTwoFactorEnabled = has2Fa
+                                )
+                                usernameError = null
+                                navController.navigateSingle(
+                                    AppRoutes.ONE_TIME_PASSWORD,
+                                    setOf(AppRoutes.USERNAME, AppRoutes.WELCOME)
+                                )
+                            } else {
+                                isCheckingUsername = true
+                                usernameError = null
 
-                            coroutineScope.launch {
-                                BackendApiClient.checkAccount(clean)
-                                    .onSuccess { response ->
-                                        isCheckingUsername = false
-                                        if (response.exists) {
-                                            usernameError = null
-                                            currentAccount = MockAccountState(
-                                                username = response.fullName?.ifBlank { response.username } ?: clean,
-                                                loginUsername = response.username ?: clean,
-                                                email = response.email ?: clean,
-                                                studentId = response.studentId ?: "",
-                                                className = response.className ?: "9aR",
-                                                schoolType = response.schoolType ?: "Realschule",
-                                                classTeacher = response.classTeacher ?: "Hr. Thomas",
-                                                avatarType = response.avatarType ?: "initials",
-                                                avatarColorHex = response.avatarColorHex ?: 0xFF395A3CL,
-                                                avatarUrl = response.avatarUrl,
-                                                hasCustomPassword = response.hasCustomPassword,
-                                                isTwoFactorEnabled = response.isTwoFactorEnabled
-                                            )
-                                            loginError = null
-                                            oneTimePasswordError = null
-                                            newPasswordError = null
+                                coroutineScope.launch {
+                                    BackendApiClient.checkAccount(clean)
+                                        .onSuccess { response ->
+                                            isCheckingUsername = false
+                                            if (response.exists) {
+                                                usernameError = null
+                                                currentAccount = MockAccountState(
+                                                    username = response.fullName?.ifBlank { response.username } ?: clean,
+                                                    loginUsername = response.username ?: clean,
+                                                    email = response.email ?: clean,
+                                                    studentId = response.studentId ?: "",
+                                                    className = response.className ?: "9aR",
+                                                    schoolType = response.schoolType ?: "Realschule",
+                                                    classTeacher = response.classTeacher ?: "Hr. Thomas",
+                                                    avatarType = response.avatarType ?: "initials",
+                                                    avatarColorHex = response.avatarColorHex ?: 0xFF395A3CL,
+                                                    avatarUrl = response.avatarUrl,
+                                                    hasCustomPassword = response.hasCustomPassword,
+                                                    isTwoFactorEnabled = response.isTwoFactorEnabled
+                                                )
+                                                loginError = null
+                                                oneTimePasswordError = null
+                                                newPasswordError = null
 
-                                            if (!response.hasCustomPassword) {
-                                                isOnboardingFlow = true
-                                                navController.navigate(AppRoutes.ONE_TIME_PASSWORD)
+                                                if (!response.hasCustomPassword) {
+                                                    isOnboardingFlow = true
+                                                    navController.navigateSingle(
+                                                        AppRoutes.ONE_TIME_PASSWORD,
+                                                        setOf(AppRoutes.USERNAME, AppRoutes.WELCOME)
+                                                    )
+                                                } else {
+                                                    isOnboardingFlow = false
+                                                    navController.navigateSingle(
+                                                        AppRoutes.LOGIN_PASSWORD,
+                                                        setOf(AppRoutes.USERNAME, AppRoutes.WELCOME)
+                                                    )
+                                                }
                                             } else {
-                                                isOnboardingFlow = false
-                                                navController.navigate(AppRoutes.LOGIN_PASSWORD)
+                                                usernameError = "Dieser Account existiert nicht. Bitte überprüfe deine Eingabe."
                                             }
-                                        } else {
-                                            usernameError = "Dieser Account existiert nicht. Bitte überprüfe deine Eingabe."
                                         }
-                                    }
-                                    .onFailure { err ->
-                                        isCheckingUsername = false
-                                        val msg = err.message ?: ""
-                                        usernameError = "Verbindung zum Server fehlgeschlagen. Bitte prüfe deine Internetverbindung (${msg.ifBlank { "Netzwerkfehler" }})."
-                                    }
+                                        .onFailure { err ->
+                                            isCheckingUsername = false
+                                            val msg = err.message ?: ""
+                                            usernameError = "Verbindung zum Server fehlgeschlagen. Bitte prüfe deine Internetverbindung (${msg.ifBlank { "Netzwerkfehler" }})."
+                                        }
+                                }
                             }
                         }
                     }
@@ -605,7 +621,7 @@ fun App() {
                     } else {
                         OnboardingWelcomeScreen(
                             onNextClicked = {
-                                navController.navigate(AppRoutes.USERNAME)
+                                navController.navigateSingle(AppRoutes.USERNAME, setOf(AppRoutes.WELCOME))
                             },
                             onAccessibilityClicked = {
                                 // Schnelleinstellungen für Barrierefreiheit
@@ -620,7 +636,7 @@ fun App() {
                         onBackClicked = {
                             usernameError = null
                             if (!isDesktop) {
-                                navController.popBackStack()
+                                navController.popBackStackIf(AppRoutes.USERNAME)
                             }
                         },
                         onNextClicked = handleUsernameNext
@@ -631,17 +647,19 @@ fun App() {
             composable(AppRoutes.ONE_TIME_PASSWORD) {
                 OnboardingOneTimePasswordScreen(
                     accountName = currentAccount.username,
+                    avatarPainter = currentAccountAvatarPainter,
                     isLoading = isCheckingOneTimePassword,
                     errorMessage = oneTimePasswordError,
                     onBackClicked = {
                         oneTimePasswordError = null
-                        navController.popBackStack()
+                        navController.popBackStackIf(AppRoutes.ONE_TIME_PASSWORD)
                     },
                     onChangeAccountClicked = {
                         oneTimePasswordError = null
                         navController.popBackStack(AppRoutes.USERNAME, inclusive = false)
                     },
                     onNextClicked = { oneTimePassword ->
+                        if (isCheckingOneTimePassword) return@OnboardingOneTimePasswordScreen
                         oneTimePasswordError = null
                         isCheckingOneTimePassword = true
 
@@ -670,7 +688,7 @@ fun App() {
                                 isCheckingOneTimePassword = false
                                 oneTimePasswordError = null
                                 initialPasswordEntered = oneTimePassword
-                                navController.navigate(AppRoutes.NEW_PASSWORD)
+                                navController.navigateSingle(AppRoutes.NEW_PASSWORD, setOf(AppRoutes.ONE_TIME_PASSWORD))
                             }.onFailure { err ->
                                 isCheckingOneTimePassword = false
                                 val msg = err.message ?: ""
@@ -690,6 +708,7 @@ fun App() {
             composable(AppRoutes.NEW_PASSWORD) {
                 de.kjltowinkler.msapp.ui.onboarding.OnboardingNewPasswordScreen(
                     accountName = currentAccount.username,
+                    avatarPainter = currentAccountAvatarPainter,
                     isLoading = isSettingNewPassword,
                     errorMessage = newPasswordError,
                     onBackClicked = {
@@ -756,9 +775,9 @@ fun App() {
                                 // Bei 2FA prüfen: Hat der Account es an?
                                 // ja = weiter zum Fertig Screen, nein = weiter zum Fragen ob 2FA aktiviert werden soll
                                 if (auth.user.isTwoFactorEnabled) {
-                                    navController.navigate(AppRoutes.READY)
+                                    navController.navigateSingle(AppRoutes.READY, setOf(AppRoutes.NEW_PASSWORD))
                                 } else {
-                                    navController.navigate(AppRoutes.TWO_FACTOR_AUTH)
+                                    navController.navigateSingle(AppRoutes.TWO_FACTOR_AUTH, setOf(AppRoutes.NEW_PASSWORD))
                                 }
                             }.onFailure { err ->
                                 isSettingNewPassword = false
@@ -780,8 +799,9 @@ fun App() {
             composable(AppRoutes.TWO_FACTOR_AUTH) {
                 de.kjltowinkler.msapp.ui.onboarding.OnboardingTwoFactorAuthScreen(
                     accountName = currentAccount.username,
+                    avatarPainter = currentAccountAvatarPainter,
                     onBackClicked = {
-                        navController.popBackStack()
+                        navController.popBackStackIf(AppRoutes.TWO_FACTOR_AUTH)
                     },
                     onChangeAccountClicked = {
                         navController.popBackStack(AppRoutes.USERNAME, inclusive = false)
@@ -789,11 +809,11 @@ fun App() {
                     onSkipClicked = {
                         // 2FA abgelehnt ("Nein danke") -> weiter zum entsprechenden Ready Screen
                         val targetRoute = if (isOnboardingFlow) AppRoutes.READY else AppRoutes.LOGIN_READY
-                        navController.navigate(targetRoute)
+                        navController.navigateSingle(targetRoute, setOf(AppRoutes.TWO_FACTOR_AUTH))
                     },
                     onNextClicked = {
                         // 2FA einrichten ("Weiter") -> QR-Code / Connect Screen
-                        navController.navigate(AppRoutes.TWO_FACTOR_CONNECT)
+                        navController.navigateSingle(AppRoutes.TWO_FACTOR_CONNECT, setOf(AppRoutes.TWO_FACTOR_AUTH))
                     }
                 )
             }
@@ -813,6 +833,7 @@ fun App() {
 
                 de.kjltowinkler.msapp.ui.onboarding.OnboardingTwoFactorConnectScreen(
                     accountName = currentAccount.username,
+                    avatarPainter = currentAccountAvatarPainter,
                     totpUri = twoFactorSetupUri ?: "",
                     backupCode = twoFactorBackupSecret ?: "",
                     isLoading = isLoadingTwoFactorSetup || twoFactorSetupUri.isNullOrBlank(),
@@ -828,13 +849,14 @@ fun App() {
                     onNextClicked = {
                         isLoginTwoFactorVerification = false
                         twoFactorConfirmError = null
-                        navController.navigate(AppRoutes.TWO_FACTOR_CONFIRM)
+                        navController.navigateSingle(AppRoutes.TWO_FACTOR_CONFIRM, setOf(AppRoutes.TWO_FACTOR_CONNECT))
                     }
                 )
             }
             composable(AppRoutes.TWO_FACTOR_CONFIRM) {
                 de.kjltowinkler.msapp.ui.onboarding.OnboardingTwoFactorConfirmScreen(
                     accountName = currentAccount.username,
+                    avatarPainter = currentAccountAvatarPainter,
                     isLoading = isConfirmingTwoFactor,
                     errorMessage = twoFactorConfirmError,
                     showAccountBadge = !isSettingUpTwoFactorFromSettings,
@@ -872,7 +894,7 @@ fun App() {
                                             de.kjltowinkler.msapp.data.schulportal.SchulportalClient.saveCredentials("4322", auth.user.username, lastEnteredPassword)
                                         }
 
-                                        navController.navigate(AppRoutes.LOGIN_READY)
+                                        navController.navigateSingle(AppRoutes.LOGIN_READY, setOf(AppRoutes.TWO_FACTOR_CONFIRM))
                                     }
                                     .onFailure { err ->
                                         isConfirmingTwoFactor = false
@@ -901,7 +923,7 @@ fun App() {
                                             navController.popBackStack(AppRoutes.SETTINGS, inclusive = false)
                                         } else {
                                             val targetRoute = if (isOnboardingFlow) AppRoutes.READY else AppRoutes.LOGIN_READY
-                                            navController.navigate(targetRoute)
+                                            navController.navigateSingle(targetRoute, setOf(AppRoutes.TWO_FACTOR_CONFIRM))
                                         }
                                     }
                                     .onFailure { err ->
@@ -927,7 +949,7 @@ fun App() {
                     gradeAndSchoolType = "Klasse ${currentAccount.className} • ${currentAccount.schoolType}",
                     schoolName = "Merianschule-Seligenstadt",
                     onFinishClicked = {
-                        navController.navigate(AppRoutes.HOME) {
+                        navController.navigateSingle(AppRoutes.HOME, setOf(AppRoutes.READY)) {
                             popUpTo(initialRoute) { inclusive = true }
                         }
                     }
@@ -938,17 +960,19 @@ fun App() {
             composable(AppRoutes.LOGIN_PASSWORD) {
                 de.kjltowinkler.msapp.ui.login.LoginPasswordScreen(
                     accountName = currentAccount.username,
+                    avatarPainter = currentAccountAvatarPainter,
                     isLoading = isLoggingIn,
                     errorMessage = loginError,
                     onBackClicked = {
                         loginError = null
-                        navController.popBackStack()
+                        navController.popBackStackIf(AppRoutes.LOGIN_PASSWORD)
                     },
                     onChangeAccountClicked = {
                         loginError = null
                         navController.popBackStack(AppRoutes.USERNAME, inclusive = false)
                     },
                     onNextClicked = { password ->
+                        if (isLoggingIn) return@LoginPasswordScreen
                         loginError = null
                         isLoggingIn = true
 
@@ -984,7 +1008,7 @@ fun App() {
                                     twoFactorTempToken = auth.tempToken
                                     isLoginTwoFactorVerification = true
                                     twoFactorConfirmError = null
-                                    navController.navigate(AppRoutes.TWO_FACTOR_CONFIRM)
+                                    navController.navigateSingle(AppRoutes.TWO_FACTOR_CONFIRM, setOf(AppRoutes.LOGIN_PASSWORD))
                                 } else {
                                     // Kurse synchronisieren / laden
                                     BackendApiClient.fetchUserCourses().onSuccess { courses ->
@@ -1001,11 +1025,11 @@ fun App() {
                                     if (!auth.user.hasCustomPassword) {
                                         initialPasswordEntered = password
                                         isOnboardingFlow = true
-                                        navController.navigate(AppRoutes.NEW_PASSWORD)
+                                        navController.navigateSingle(AppRoutes.NEW_PASSWORD, setOf(AppRoutes.LOGIN_PASSWORD))
                                     } else if (auth.user.isTwoFactorEnabled) {
-                                        navController.navigate(AppRoutes.LOGIN_READY)
+                                        navController.navigateSingle(AppRoutes.LOGIN_READY, setOf(AppRoutes.LOGIN_PASSWORD))
                                     } else {
-                                        navController.navigate(AppRoutes.TWO_FACTOR_AUTH)
+                                        navController.navigateSingle(AppRoutes.TWO_FACTOR_AUTH, setOf(AppRoutes.LOGIN_PASSWORD))
                                     }
                                 }
                             }.onFailure { err ->
@@ -1034,7 +1058,7 @@ fun App() {
                     gradeAndSchoolType = "Klasse ${currentAccount.className} • ${currentAccount.schoolType}",
                     schoolName = "Merianschule-Seligenstadt",
                     onNextClicked = {
-                        navController.navigate(AppRoutes.HOME) {
+                        navController.navigateSingle(AppRoutes.HOME, setOf(AppRoutes.LOGIN_READY)) {
                             popUpTo(initialRoute) { inclusive = true }
                         }
                     }
@@ -1048,7 +1072,7 @@ fun App() {
                         navController.popBackStack()
                     },
                     onCompleted = {
-                        navController.navigate(AppRoutes.HOME) {
+                        navController.navigateSingle(AppRoutes.HOME, setOf(AppRoutes.COURSE_SETUP)) {
                             popUpTo(initialRoute) { inclusive = true }
                         }
                     }
@@ -1282,4 +1306,24 @@ fun App() {
     }
 }
 }
+}
+
+private fun androidx.navigation.NavHostController.navigateSingle(
+    route: String,
+    expectedFromRoutes: Set<String>? = null,
+    builder: androidx.navigation.NavOptionsBuilder.() -> Unit = {}
+) {
+    val current = currentDestination?.route
+    if (current == route) return
+    if (expectedFromRoutes != null && current !in expectedFromRoutes) return
+    navigate(route) {
+        launchSingleTop = true
+        builder()
+    }
+}
+
+private fun androidx.navigation.NavHostController.popBackStackIf(expectedRoute: String) {
+    if (currentDestination?.route == expectedRoute) {
+        popBackStack()
+    }
 }

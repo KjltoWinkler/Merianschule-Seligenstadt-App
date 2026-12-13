@@ -362,7 +362,7 @@ fun AccountBottomSheet(
                                 isStudentIdCopied = true
                             }
                             .handCursor()
-                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                            .padding(top = 2.dp, bottom = 2.dp, end = 4.dp)
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_person),

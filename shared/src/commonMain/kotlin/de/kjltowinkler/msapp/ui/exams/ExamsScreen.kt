@@ -67,7 +67,7 @@ import merianschuleseligenstadtapp.shared.generated.resources.*
 import org.jetbrains.compose.resources.painterResource
 
 enum class ExamFilter(val label: String) {
-    ALL("Alle"),
+    ALL("Anstehend"),
     GRADED_OR_PAST("Vergangen / Benotet"),
     ARCHIVED("Archiv")
 }
@@ -273,7 +273,9 @@ fun ExamsScreen(
                     key = { _, filter -> filter.name }
                 ) { index, filter ->
                     val count = when (filter) {
-                        ExamFilter.ALL -> allExams.count { !it.isArchived && it.grade.isBlank() }
+                        ExamFilter.ALL -> allExams.count {
+                            !it.isArchived && it.grade.isBlank() && (it.date.isBlank() || it.date >= todayIsoForTabs)
+                        }
                         ExamFilter.GRADED_OR_PAST -> allExams.count {
                             !it.isArchived && (it.grade.isNotBlank() || (it.date.isNotBlank() && it.date < todayIsoForTabs))
                         }
@@ -374,7 +376,9 @@ fun ExamsScreen(
 
                     val examsForTab = remember(allExams.toList(), pageFilter, todayIso) {
                         when (pageFilter) {
-                            ExamFilter.ALL -> allExams.filter { !it.isArchived && it.grade.isBlank() }
+                            ExamFilter.ALL -> allExams.filter {
+                                !it.isArchived && it.grade.isBlank() && (it.date.isBlank() || it.date >= todayIso)
+                            }
                             ExamFilter.GRADED_OR_PAST -> allExams.filter {
                                 !it.isArchived && (it.grade.isNotBlank() || (it.date.isNotBlank() && it.date < todayIso))
                             }
@@ -431,8 +435,8 @@ fun ExamsScreen(
                                     val (emptyGraphic, emptyTitle, emptySubtitle) = when (pageFilter) {
                                         ExamFilter.ALL -> Triple(
                                             Res.drawable.klausuren_andere,
-                                            "Keine Klausuren vorhanden",
-                                            "Alle deine eigenen Termine sowie\noffizielle Klassenarbeiten erscheinen\nübersichtlich hier."
+                                            "Keine anstehenden Klausuren",
+                                            "Anstehende eigene Termine sowie\noffizielle Klassenarbeiten erscheinen\nübersichtlich hier."
                                         )
                                         ExamFilter.GRADED_OR_PAST -> Triple(
                                             Res.drawable.klausuren_alle,

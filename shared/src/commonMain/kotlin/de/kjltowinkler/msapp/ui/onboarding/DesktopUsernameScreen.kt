@@ -147,11 +147,7 @@ fun DesktopUsernameScreen(
                                 }
                         )
 
-                        Spacer(modifier = Modifier.height(24.dp))
-
-                        SchoolSelectorField(useDesktopColors = true)
-
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(36.dp))
 
                         val customErrorColor = Color(0xFFFF7164)
 

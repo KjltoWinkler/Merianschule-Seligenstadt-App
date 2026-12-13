@@ -64,10 +64,13 @@ object BackendApiClient {
     var currentUser: UserProfileDto? = null
     var selectedSchoolId: String = DEFAULT_SCHOOL_ID
         private set
+    var hasSavedSchoolSelection: Boolean = false
+        private set
 
     fun selectSchool(schoolId: String) {
         val clean = schoolId.trim().ifBlank { DEFAULT_SCHOOL_ID }
         selectedSchoolId = clean
+        hasSavedSchoolSelection = true
         runCatching { PlatformStorage.setString(KEY_SELECTED_SCHOOL_ID, clean) }
     }
 
@@ -89,6 +92,7 @@ object BackendApiClient {
             val savedSchool = PlatformStorage.getString(KEY_SELECTED_SCHOOL_ID)
             if (!savedSchool.isNullOrBlank()) {
                 selectedSchoolId = savedSchool
+                hasSavedSchoolSelection = true
             }
             val token = PlatformStorage.getString(KEY_AUTH_TOKEN)
             val userJson = PlatformStorage.getString(KEY_CURRENT_USER)

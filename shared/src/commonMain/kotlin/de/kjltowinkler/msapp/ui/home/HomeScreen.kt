@@ -271,7 +271,12 @@ fun MobileHomeScreen(
                 ) {
                     de.kjltowinkler.msapp.ui.components.WithTooltip("Benachrichtigungen") {
                         IconButton(
-                            onClick = onNotificationsClicked,
+                            onClick = {
+                                if (searchBarState.currentValue == SearchBarValue.Expanded) {
+                                    scope.launch { searchBarState.animateToCollapsed() }
+                                }
+                                onNotificationsClicked()
+                            },
                             modifier = Modifier
                                 .size(38.dp)
                                 .handCursor()
@@ -301,7 +306,12 @@ fun MobileHomeScreen(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onProfileClicked)
+                            .clickable {
+                                if (searchBarState.currentValue == SearchBarValue.Expanded) {
+                                    scope.launch { searchBarState.animateToCollapsed() }
+                                }
+                                onProfileClicked()
+                            }
                             .handCursor(),
                         contentAlignment = Alignment.Center
                     ) {

@@ -57,6 +57,9 @@ object AvatarImageLoader {
 
             val response = try {
                 BackendApiClient.httpClient.get(fullUrl) {
+                    if (isBackend) {
+                        header("X-School-Id", BackendApiClient.selectedSchoolId)
+                    }
                     if (isBackend && !isPublicAvatar) {
                         BackendApiClient.authToken?.let { token ->
                             header("Authorization", "Bearer $token")

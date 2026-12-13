@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.kjltowinkler.msapp.data.backend.BackendApiClient
 import merianschuleseligenstadtapp.shared.generated.resources.*
 import org.jetbrains.compose.resources.painterResource
 
@@ -48,11 +49,12 @@ val AvailableLanguages = listOf(
 
 data class SchoolOption(
     val id: String,
-    val displayName: String
+    val displayName: String,
+    val city: String = ""
 )
 
 val AvailableSchools = listOf(
-    SchoolOption("merianschule", "Merianschule-Seligenstadt")
+    SchoolOption("merianschule", "Merianschule-Seligenstadt", "Seligenstadt")
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -65,9 +67,45 @@ fun OnboardingWelcomeScreen(
 ) {
     var selectedLanguage by remember { mutableStateOf(AvailableLanguages[0]) }
     var isLanguageMenuExpanded by remember { mutableStateOf(false) }
-    var selectedSchool by remember { mutableStateOf(AvailableSchools[0]) }
+    var schools by remember { mutableStateOf(AvailableSchools) }
+    var selectedSchool by remember {
+        mutableStateOf<SchoolOption?>(
+            if (BackendApiClient.hasSavedSchoolSelection) {
+                AvailableSchools.firstOrNull { it.id == BackendApiClient.selectedSchoolId }
+            } else if (AvailableSchools.size == 1) {
+                AvailableSchools[0]
+            } else {
+                null
+            }
+        )
+    }
     var isSchoolMenuExpanded by remember { mutableStateOf(false) }
+    var showSchoolRequiredHint by remember { mutableStateOf(false) }
     var showAccessibilityDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        BackendApiClient.fetchSchools().onSuccess { fetched ->
+            if (fetched.isNotEmpty()) {
+                val mapped = fetched.map { SchoolOption(id = it.id, displayName = it.name, city = it.city) }
+                schools = mapped
+                val savedMatch = if (BackendApiClient.hasSavedSchoolSelection) {
+                    mapped.firstOrNull { it.id == BackendApiClient.selectedSchoolId }
+                } else null
+
+                if (savedMatch != null) {
+                    selectedSchool = savedMatch
+                    onSchoolSelected(savedMatch)
+                } else if (mapped.size == 1) {
+                    selectedSchool = mapped[0]
+                    BackendApiClient.selectSchool(mapped[0].id)
+                    onSchoolSelected(mapped[0])
+                } else {
+                    // Bei mehr als einer Schule standardmäßig keine Schule vorauswählen
+                    selectedSchool = null
+                }
+            }
+        }
+    }
 
     // Exakte Linienfarbe aus schulapp.fig: #B1C5AE mit Transparenz
     val lineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
@@ -185,28 +223,42 @@ fun OnboardingWelcomeScreen(
 
             // 3. Schulauswahl Trigger & Dropdown-Menü (gemerged aus Onboarding #2)
             Box {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { isSchoolMenuExpanded = !isSchoolMenuExpanded }
-                        .padding(start = 2.dp, top = 4.dp, end = 12.dp, bottom = 4.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_school),
-                        contentDescription = "Schule auswählen",
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = selectedSchool.displayName,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Normal
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { isSchoolMenuExpanded = !isSchoolMenuExpanded }
+                            .padding(start = 2.dp, top = 4.dp, end = 12.dp, bottom = 4.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_school),
+                            contentDescription = "Schule auswählen",
+                            tint = if (showSchoolRequiredHint && selectedSchool == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = selectedSchool?.displayName ?: "Schule auswählen",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Normal
+                            ),
+                            color = when {
+                                selectedSchool != null -> MaterialTheme.colorScheme.onBackground
+                                showSchoolRequiredHint -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    if (showSchoolRequiredHint && selectedSchool == null) {
+                        Text(
+                            text = "Bitte wähle zuerst deine Schule aus.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 38.dp, top = 2.dp)
+                        )
+                    }
                 }
 
                 // Material 3 DropdownMenu mit allen scrollbaren Schulen
@@ -220,18 +272,27 @@ fun OnboardingWelcomeScreen(
                         .widthIn(min = 260.dp, max = 340.dp)
                         .heightIn(max = 280.dp)
                 ) {
-                    AvailableSchools.forEach { school ->
-                        val isSelected = school.id == selectedSchool.id
+                    schools.forEach { school ->
+                        val isSelected = school.id == selectedSchool?.id
                         DropdownMenuItem(
                             text = {
-                                Text(
-                                    text = school.displayName,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Normal
-                                    ),
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
+                                Column {
+                                    Text(
+                                        text = school.displayName,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Normal
+                                        ),
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (school.city.isNotBlank()) {
+                                        Text(
+                                            text = school.city,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             },
                             trailingIcon = {
                                 Icon(
@@ -243,6 +304,8 @@ fun OnboardingWelcomeScreen(
                             },
                             onClick = {
                                 selectedSchool = school
+                                showSchoolRequiredHint = false
+                                BackendApiClient.selectSchool(school.id)
                                 onSchoolSelected(school)
                                 isSchoolMenuExpanded = false
                             },
@@ -293,7 +356,15 @@ fun OnboardingWelcomeScreen(
                 }
 
                 Button(
-                    onClick = onNextClicked,
+                    onClick = {
+                        if (selectedSchool != null) {
+                            onNextClicked()
+                        } else {
+                            showSchoolRequiredHint = true
+                            isSchoolMenuExpanded = true
+                        }
+                    },
+                    enabled = selectedSchool != null || schools.size > 1,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,

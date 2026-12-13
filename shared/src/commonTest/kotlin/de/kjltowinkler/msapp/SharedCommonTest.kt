@@ -153,13 +153,13 @@ class SharedCommonTest {
         assertEquals("Hr. Thomas", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Tho"))
         assertEquals("Hr. Weber", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Web"))
         assertEquals("Hr. Weber", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Weber"))
-        assertEquals("Hr. Schneider", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Sn"))
+        assertEquals("Fr. Schneider", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Sn"))
         assertEquals("Fr. Ridel", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Rd"))
         assertEquals("Fr. Zania", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Za"))
         assertEquals("Fr. Zania", de.kjltowinkler.msapp.data.timetable.TimetableRepository.getTeacherDisplayName("Tho / Za"))
 
         assertEquals("Fr. Afrasiabi entfällt ersatzlos", de.kjltowinkler.msapp.data.timetable.TimetableRepository.formatDetailsWithTeacherNames("Af entfällt ersatzlos"))
-        assertEquals("Hr. Schneider statt Fr. Afrasiabi", de.kjltowinkler.msapp.data.timetable.TimetableRepository.formatDetailsWithTeacherNames("Sn statt Af"))
+        assertEquals("Fr. Schneider statt Fr. Afrasiabi", de.kjltowinkler.msapp.data.timetable.TimetableRepository.formatDetailsWithTeacherNames("Sn statt Af"))
         assertEquals("Vertretung durch Hr. Weber", de.kjltowinkler.msapp.data.timetable.TimetableRepository.formatDetailsWithTeacherNames("Vertretung durch Web"))
     }
 
