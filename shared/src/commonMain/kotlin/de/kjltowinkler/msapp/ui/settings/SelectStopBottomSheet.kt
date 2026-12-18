@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -134,6 +137,9 @@ fun SelectStopBottomSheet(
         }.getOrElse { emptyList() }
     }
 
+    val schoolLat = 50.04009
+    val schoolLon = 8.974561
+
     suspend fun loadNearbyFromGps() {
         isSearchingStops = true
         val loc = PlatformLocationProvider.getCurrentLocation()
@@ -147,8 +153,19 @@ fun SelectStopBottomSheet(
         isSearchingStops = false
     }
 
-    LaunchedEffect(hasLocationPermission) {
-        if (hasLocationPermission) {
+    suspend fun loadNearbyFromSchool() {
+        isSearchingStops = true
+        val res = de.kjltowinkler.msapp.data.backend.BackendApiClient.getNearbyTransitStops(schoolLat, schoolLon)
+        res.onSuccess { response ->
+            nearbyStops = response.stops
+        }
+        isSearchingStops = false
+    }
+
+    LaunchedEffect(hasLocationPermission, isEnd) {
+        if (isEnd) {
+            loadNearbyFromSchool()
+        } else if (hasLocationPermission) {
             loadNearbyFromGps()
         }
     }
@@ -169,8 +186,8 @@ fun SelectStopBottomSheet(
         isSearchingStops = true
         val res = de.kjltowinkler.msapp.data.backend.BackendApiClient.searchTransitStops(
             query = q,
-            lat = userLocation?.lat,
-            lon = userLocation?.lon
+            lat = if (isEnd) schoolLat else userLocation?.lat,
+            lon = if (isEnd) schoolLon else userLocation?.lon
         )
         val backendResponse = res.getOrNull()
         val backendStops = if (backendResponse != null && backendResponse.source == "rmv_live") {
@@ -307,6 +324,7 @@ fun SelectStopBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(520.dp)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 18.dp)
@@ -433,39 +451,52 @@ fun SelectStopBottomSheet(
                     )
                 }
 
-                if (isStart && showSearchDropdown) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    StopSearchDropdown(
-                        query = activeQuery.trim(),
-                        stops = remoteStops,
-                        isSearching = isSearchingStops,
-                        containerColor = pillBackground,
-                        textPrimary = textPrimary,
-                        textSecondary = textSecondary,
-                        accentColor = activeAccent,
-                        dividerColor = dividerColor,
-                        onSelectStop = ::selectStopAndClose
-                    )
-                }
-
-                // Gestrichelte Verbindungslinie zwischen den beiden Pillen
+                // Routen-Verbindung zwischen den beiden Pillen ("von dort nach da")
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(10.dp)
+                        .height(22.dp)
                 ) {
                     Canvas(
                         modifier = Modifier
-                            .padding(start = 25.dp) // Exakt ausgerichtet auf die Mitte des Kreis-Icons (18dp Padding + 7.5dp)
-                            .width(2.dp)
+                            .padding(start = 21.5.dp) // Zentriert unter dem 15.dp Start-Kreis (18dp + 7.5dp = 25.5dp)
+                            .width(8.dp)
                             .fillMaxHeight()
                     ) {
+                        val cx = size.width / 2f
+                        val dotColor = activeAccent.copy(alpha = 0.85f)
+                        val dotRadius = 1.6.dp.toPx()
+
+                        // Zwei Routenpunkte + kleiner Richtungspfeil nach unten
+                        drawCircle(
+                            color = dotColor.copy(alpha = 0.55f),
+                            radius = dotRadius,
+                            center = Offset(cx, size.height * 0.22f)
+                        )
+                        drawCircle(
+                            color = dotColor.copy(alpha = 0.8f),
+                            radius = dotRadius,
+                            center = Offset(cx, size.height * 0.50f)
+                        )
+
+                        // Kleiner Richtungspfeil nach unten zur Zielhaltestelle
+                        val arrowY = size.height * 0.82f
+                        val arrowWing = 3.dp.toPx()
+                        val arrowHeight = 2.6.dp.toPx()
+                        val stroke = 1.6.dp.toPx()
                         drawLine(
-                            color = textSecondary.copy(alpha = 0.8f),
-                            start = Offset(0f, 0f),
-                            end = Offset(0f, size.height),
-                            strokeWidth = 1.5.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 4f), 0f)
+                            color = dotColor,
+                            start = Offset(cx - arrowWing, arrowY - arrowHeight),
+                            end = Offset(cx, arrowY),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = dotColor,
+                            start = Offset(cx + arrowWing, arrowY - arrowHeight),
+                            end = Offset(cx, arrowY),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round
                         )
                     }
                 }
@@ -541,8 +572,18 @@ fun SelectStopBottomSheet(
                     )
                 }
 
-                if (isEnd && showSearchDropdown) {
-                    Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Fester, scrollbarer Ergebnisbereich, damit das BottomSheet beim Tippen nie springt
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (showSearchDropdown) {
                     StopSearchDropdown(
                         query = activeQuery.trim(),
                         stops = remoteStops,
@@ -554,13 +595,8 @@ fun SelectStopBottomSheet(
                         dividerColor = dividerColor,
                         onSelectStop = ::selectStopAndClose
                     )
-                }
-            }
-
-            if (!showSearchDropdown) {
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // --- EMPFEHLUNGEN / IN DEINER NÄHE ---
+                } else {
+                    // --- EMPFEHLUNGEN / IN DEINER NÄHE ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -570,7 +606,7 @@ fun SelectStopBottomSheet(
             ) {
                 val sectionTitle = when {
                     remoteStops.isNotEmpty() -> "Gefundene Haltestellen"
-                    nearbyStops.isNotEmpty() -> "In deiner Nähe"
+                    nearbyStops.isNotEmpty() -> if (isEnd) "In der Nähe der Schule" else "In deiner Nähe"
                     else -> "Empfehlungen"
                 }
                 Text(
@@ -590,7 +626,7 @@ fun SelectStopBottomSheet(
                 }
             }
 
-            if (!hasLocationPermission && remoteStops.isEmpty()) {
+            if (!isEnd && !hasLocationPermission && remoteStops.isEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -702,6 +738,7 @@ fun SelectStopBottomSheet(
                     }
                 }
             }
+                }
             }
         }
     }

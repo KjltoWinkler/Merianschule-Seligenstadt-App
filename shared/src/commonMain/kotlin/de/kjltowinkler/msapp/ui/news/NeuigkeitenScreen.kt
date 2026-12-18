@@ -3,9 +3,11 @@ package de.kjltowinkler.msapp.ui.news
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -70,6 +72,9 @@ fun NeuigkeitenScreen(
 
     var selectedNewsItem by remember { mutableStateOf<NewsItem?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var contextMenuArticle by remember { mutableStateOf<NewsItem?>(null) }
+    var editingArticle by remember { mutableStateOf<NewsItem?>(null) }
+    var deletingArticle by remember { mutableStateOf<NewsItem?>(null) }
 
     val showSkeleton = forceSkeleton || (isLoading && newsList.isEmpty())
 
@@ -89,8 +94,10 @@ fun NeuigkeitenScreen(
             }
         } else {
             val isTeacherOrAdmin = remember {
-                val role = BackendApiClient.currentUser?.role?.uppercase()
-                role in listOf("TEACHER", "ADMIN", "LEHRER")
+                val user = BackendApiClient.currentUser
+                val role = user?.role?.uppercase()
+                role in listOf("TEACHER", "ADMIN", "LEHRER") ||
+                    user?.username?.equals("admin", ignoreCase = true) == true
             }
 
             val featuredNews = remember(newsList) {
@@ -223,6 +230,9 @@ fun NeuigkeitenScreen(
                                 FeaturedNewsCard(
                                     item = item,
                                     onClick = { selectedNewsItem = item },
+                                    onLongClick = if (isTeacherOrAdmin) {
+                                        { contextMenuArticle = item }
+                                    } else null,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(bottom = 16.dp)
@@ -247,6 +257,9 @@ fun NeuigkeitenScreen(
                                     CompactNewsCard(
                                         item = item,
                                         onClick = { selectedNewsItem = item },
+                                        onLongClick = if (isTeacherOrAdmin) {
+                                            { contextMenuArticle = item }
+                                        } else null,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(bottom = 10.dp)
@@ -373,15 +386,224 @@ fun NeuigkeitenScreen(
             }
         )
     }
+
+    // Long-Press Admin-Menü für Artikel
+    contextMenuArticle?.let { target ->
+        ModalBottomSheet(
+            onDismissRequest = { contextMenuArticle = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = target.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                ListItem(
+                    headlineContent = { Text("Artikel bearbeiten") },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_edit),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .handCursor()
+                        .clickable {
+                            editingArticle = target
+                            contextMenuArticle = null
+                        }
+                )
+
+                ListItem(
+                    headlineContent = {
+                        Text(if (target.isFeatured) "Aus Highlights entfernen" else "Als Highlight anpinnen")
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(
+                                if (target.isFeatured) Res.drawable.ic_star_filled else Res.drawable.ic_star_outline
+                            ),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .handCursor()
+                        .clickable {
+                            val updated = target.copy(isFeatured = !target.isFeatured)
+                            contextMenuArticle = null
+                            scope.launch {
+                                BackendApiClient.updateNews(updated)
+                                NewsRepository.loadNews(forceRefresh = true)
+                            }
+                        }
+                )
+
+                ListItem(
+                    headlineContent = {
+                        Text("Artikel löschen", color = MaterialTheme.colorScheme.error)
+                    },
+                    leadingContent = {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_delete),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .handCursor()
+                        .clickable {
+                            deletingArticle = target
+                            contextMenuArticle = null
+                        }
+                )
+            }
+        }
+    }
+
+    // Bearbeiten-Dialog für Admins
+    editingArticle?.let { target ->
+        var editTitle by remember(target.id) { mutableStateOf(target.title) }
+        var editDesc by remember(target.id) { mutableStateOf(target.description) }
+        var editDate by remember(target.id) { mutableStateOf(target.dateText) }
+        var editType by remember(target.id) { mutableStateOf(target.type) }
+        var editFeatured by remember(target.id) { mutableStateOf(target.isFeatured) }
+        var isSaving by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!isSaving) editingArticle = null },
+            title = { Text("Artikel bearbeiten") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it },
+                        label = { Text("Titel*") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editDate,
+                        onValueChange = { editDate = it },
+                        label = { Text("Datumstext") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        NewsType.entries.forEach { t ->
+                            FilterChip(
+                                selected = editType == t,
+                                onClick = { editType = t },
+                                label = { Text(t.name, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = editDesc,
+                        onValueChange = { editDesc = it },
+                        label = { Text("Beschreibung*") },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = editFeatured, onCheckedChange = { editFeatured = it })
+                        Text("Als Highlight anzeigen")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSaving && editTitle.isNotBlank() && editDesc.isNotBlank(),
+                    onClick = {
+                        isSaving = true
+                        scope.launch {
+                            BackendApiClient.updateNews(
+                                target.copy(
+                                    title = editTitle.trim(),
+                                    description = editDesc.trim(),
+                                    dateText = editDate.trim(),
+                                    type = editType,
+                                    isFeatured = editFeatured
+                                )
+                            )
+                            NewsRepository.loadNews(forceRefresh = true)
+                            isSaving = false
+                            editingArticle = null
+                        }
+                    }
+                ) {
+                    Text(if (isSaving) "Speichere..." else "Speichern")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !isSaving, onClick = { editingArticle = null }) {
+                    Text("Abbrechen")
+                }
+            }
+        )
+    }
+
+    // Lösch-Bestätigung für Admins
+    deletingArticle?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingArticle = null },
+            title = { Text("Artikel löschen?") },
+            text = { Text("Möchtest du „${target.title}“ wirklich unwiderruflich löschen?") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    onClick = {
+                        val idToDelete = target.id
+                        deletingArticle = null
+                        scope.launch {
+                            BackendApiClient.deleteNews(idToDelete)
+                            NewsRepository.loadNews(forceRefresh = true)
+                        }
+                    }
+                ) { Text("Löschen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingArticle = null }) { Text("Abbrechen") }
+            }
+        )
+    }
 }
 
 /**
  * Große Bildkarte entsprechend `neuigkeiten#few.png`
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FeaturedNewsCard(
     item: NewsItem,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cardShape = RoundedCornerShape(20.dp)
@@ -394,7 +616,10 @@ private fun FeaturedNewsCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .clip(cardShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .handCursor()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -446,10 +671,12 @@ private fun FeaturedNewsCard(
 /**
  * Kompakte Karte für "Weitere Neuigkeiten" mit Tag-Icon links entsprechend `neuigkeiten#fewup.png`
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CompactNewsCard(
     item: NewsItem,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cardShape = RoundedCornerShape(18.dp)
@@ -462,7 +689,10 @@ private fun CompactNewsCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .clip(cardShape)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .handCursor()
     ) {
         Row(

@@ -68,8 +68,8 @@ fun DesktopStartseiteDashboard(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = DesktopCardBackground,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF222530))
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             ) {
                 Row(
                     modifier = Modifier
@@ -81,9 +81,9 @@ fun DesktopStartseiteDashboard(
                         Text(
                             text = "Willkommen zurück, $accountName 👋",
                             style = MaterialTheme.typography.headlineMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 26.sp,
-                                color = DesktopTextPrimary
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 24.sp,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         )
                         Spacer(modifier = Modifier.height(6.dp))
@@ -91,7 +91,7 @@ fun DesktopStartseiteDashboard(
                             text = "Hier ist deine Übersicht für den heutigen Schultag an der Merianschule Seligenstadt.",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 14.sp,
-                                color = DesktopTextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
                     }
@@ -100,26 +100,25 @@ fun DesktopStartseiteDashboard(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF192535))
-                                .border(1.dp, DesktopAccentBlue.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
                                 .handCursor()
                                 .clickable { onNavigateToTab(2) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = "${todaySubstitutions.size}",
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = DesktopAccentBlue
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 )
                                 Text(
                                     text = "Vertretungen",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 11.sp,
-                                        color = DesktopTextSecondary
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                     )
                                 )
                             }
@@ -127,26 +126,25 @@ fun DesktopStartseiteDashboard(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF192535))
-                                .border(1.dp, DesktopAccentBlue.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
                                 .handCursor()
                                 .clickable { onNavigateToTab(3) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = "${openTasks.size}",
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = DesktopAccentBlue
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 )
                                 Text(
                                     text = "Offene Aufgaben",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontSize = 11.sp,
-                                        color = DesktopTextSecondary
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                     )
                                 )
                             }
@@ -164,8 +162,8 @@ fun DesktopStartseiteDashboard(
                 Text(
                     text = "Neuigkeiten & Schul-Events",
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = DesktopTextPrimary
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     ),
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
@@ -197,8 +195,8 @@ fun DesktopStartseiteDashboard(
                 Surface(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(20.dp),
-                    color = DesktopCardBackground,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF222530))
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Row(
@@ -208,16 +206,16 @@ fun DesktopStartseiteDashboard(
                             Icon(
                                 painter = painterResource(Res.drawable.ic_nav_event_note),
                                 contentDescription = null,
-                                tint = DesktopAccentBlue,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Vertretungsplan heute",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 17.sp,
-                                    color = DesktopTextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -228,7 +226,7 @@ fun DesktopStartseiteDashboard(
                                 Text(
                                     text = "Alle ansehen →",
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        color = DesktopAccentBlue,
+                                        color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 )
@@ -240,7 +238,7 @@ fun DesktopStartseiteDashboard(
                         if (todaySubstitutions.isEmpty()) {
                             Text(
                                 text = "Keine Vertretungen für heute vorhanden.",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = DesktopTextSecondary),
+                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                                 modifier = Modifier.padding(vertical = 12.dp)
                             )
                         } else {
@@ -251,7 +249,7 @@ fun DesktopStartseiteDashboard(
                                         .fillMaxWidth()
                                         .padding(vertical = 6.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF14161C))
+                                        .background(MaterialTheme.colorScheme.surface)
                                         .handCursor()
                                         .clickable { onNavigateToTab(2) }
                                         .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -260,8 +258,11 @@ fun DesktopStartseiteDashboard(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(
-                                                if (subEntry.type.contains("Entfall", ignoreCase = true)) Color(0xFF4A1818)
-                                                else Color(0xFF143048)
+                                                if (subEntry.type.contains("Entfall", ignoreCase = true)) {
+                                                    MaterialTheme.colorScheme.errorContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                }
                                             )
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
@@ -269,8 +270,11 @@ fun DesktopStartseiteDashboard(
                                             text = subEntry.period,
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (subEntry.type.contains("Entfall", ignoreCase = true)) Color(0xFFFF8888)
-                                                else DesktopAccentBlue
+                                                color = if (subEntry.type.contains("Entfall", ignoreCase = true)) {
+                                                    MaterialTheme.colorScheme.onErrorContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                }
                                             )
                                         )
                                     }
@@ -282,14 +286,14 @@ fun DesktopStartseiteDashboard(
                                             text = "${subEntry.subject} • ${subEntry.type}",
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = DesktopTextPrimary
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                         )
                                         Text(
                                             text = subEntry.details.ifEmpty { subEntry.roomInfo },
                                             style = MaterialTheme.typography.bodySmall.copy(
                                                 fontSize = 12.sp,
-                                                color = DesktopTextSecondary.copy(alpha = 0.8f)
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         )
                                     }
@@ -303,8 +307,8 @@ fun DesktopStartseiteDashboard(
                 Surface(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(20.dp),
-                    color = DesktopCardBackground,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF222530))
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Row(
@@ -314,16 +318,16 @@ fun DesktopStartseiteDashboard(
                             Icon(
                                 painter = painterResource(Res.drawable.ic_nav_checklist_rtl),
                                 contentDescription = null,
-                                tint = DesktopAccentBlue,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Nächste Aufgaben",
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 17.sp,
-                                    color = DesktopTextPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
@@ -334,7 +338,7 @@ fun DesktopStartseiteDashboard(
                                 Text(
                                     text = "Alle Aufgaben →",
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        color = DesktopAccentBlue,
+                                        color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 )
@@ -346,7 +350,7 @@ fun DesktopStartseiteDashboard(
                         if (openTasks.isEmpty()) {
                             Text(
                                 text = "Alles erledigt! Keine offenen Aufgaben.",
-                                style = MaterialTheme.typography.bodyMedium.copy(color = DesktopTextSecondary),
+                                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                                 modifier = Modifier.padding(vertical = 12.dp)
                             )
                         } else {
@@ -356,8 +360,8 @@ fun DesktopStartseiteDashboard(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 4.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF14161C))
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
                                         .handCursor()
                                         .clickable { onNavigateToTab(3) }
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -368,9 +372,9 @@ fun DesktopStartseiteDashboard(
                                              TasksRepository.toggleCompleted(task.id)
                                         },
                                         colors = CheckboxDefaults.colors(
-                                            checkedColor = DesktopAccentBlue,
-                                            checkmarkColor = DesktopOnAccentBlue,
-                                            uncheckedColor = DesktopInputBorder
+                                            checkedColor = MaterialTheme.colorScheme.primary,
+                                            checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                                            uncheckedColor = MaterialTheme.colorScheme.outline
                                         ),
                                         modifier = Modifier
                                             .size(24.dp)
@@ -386,7 +390,7 @@ fun DesktopStartseiteDashboard(
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontSize = 13.5.sp,
                                                 fontWeight = if (isOverdue) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (isOverdue) MaterialTheme.colorScheme.error else DesktopTextPrimary
+                                                color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                                             )
                                         )
                                         if (task.deadlineDate.isNotBlank()) {
@@ -394,7 +398,7 @@ fun DesktopStartseiteDashboard(
                                                 text = "Fällig: ${task.deadlineDate}",
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     fontSize = 11.5.sp,
-                                                    color = if (isOverdue) MaterialTheme.colorScheme.error else DesktopTextSecondary.copy(alpha = 0.7f)
+                                                    color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             )
                                         }
@@ -421,10 +425,10 @@ fun DesktopStartseiteDashboard(
                                 .fillMaxWidth()
                                 .height(40.dp)
                                 .pointerHoverIcon(PointerIcon.Hand),
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2C2F3A)),
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = DesktopAccentBlue
+                                contentColor = MaterialTheme.colorScheme.primary
                             )
                         ) {
                             Icon(

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -46,6 +49,7 @@ import org.jetbrains.compose.resources.painterResource
  * 3. Aktualisieren-Button mit Rotations-Feedback
  * 4. Kontextuelle Schnell-Aktionen (z. B. "+ Neue Aufgabe" im Aufgaben-Tab)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DesktopTopHeader(
     selectedTab: Int,
@@ -55,10 +59,21 @@ fun DesktopTopHeader(
     modifier: Modifier = Modifier,
     searchFocusRequester: FocusRequester = remember { FocusRequester() },
     isRefreshing: Boolean = false,
-    onPrimaryActionClicked: () -> Unit = {}
+    onPrimaryActionClicked: () -> Unit = {},
+    isDarkTheme: Boolean = false,
+    onToggleTheme: (() -> Unit)? = null,
+    accountName: String = "Sebastian Wagner",
+    avatarType: String = "initials",
+    avatarColorHex: Long = 0xFF395A3CL,
+    avatarUrl: String? = null,
+    onProfileClicked: (() -> Unit)? = null,
+    isAdmin: Boolean = false,
+    activeAdminSection: AdminSection? = null,
+    onAdminMenuClicked: (() -> Unit)? = null
 ) {
     val tabTitles = listOf("Startseite", "Stundenplan", "Vertretungsplan", "Aufgaben", "Klausuren")
-    val currentTitle = tabTitles.getOrElse(selectedTab) { "Notes+" }
+    val currentTitle = activeAdminSection?.let { "Admin • ${it.title}" }
+        ?: tabTitles.getOrElse(selectedTab) { "Notes+" }
 
     val coroutineScope = rememberCoroutineScope()
     val rotationAnim = remember { Animatable(0f) }
@@ -76,58 +91,100 @@ fun DesktopTopHeader(
         }
     }
 
+    var isSearchFocused by remember { mutableStateOf(false) }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(76.dp)
-            .background(DesktopBackground) // #111114
-            .padding(horizontal = 28.dp)
+            .height(68.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 24.dp)
     ) {
+        // --- 0. ADMIN RAIL MENU BUTTON (OBEN LINKS WENN ADMIN) ---
+        if (isAdmin && onAdminMenuClicked != null) {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+                    TooltipAnchorPosition.Below
+                ),
+                tooltip = {
+                    PlainTooltip {
+                        Text("Admin-Menü öffnen")
+                    }
+                },
+                state = rememberTooltipState()
+            ) {
+                IconButton(
+                    onClick = onAdminMenuClicked,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .handCursor()
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Menu,
+                        contentDescription = "Admin-Menü öffnen",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+
         // --- 1. TITEL & DATUM ---
         Column(
-            modifier = Modifier.widthIn(min = 180.dp)
+            modifier = Modifier.widthIn(min = 160.dp)
         ) {
             Text(
                 text = currentTitle,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DesktopTextPrimary
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             )
             Text(
                 text = getCurrentFormattedDate(),
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.5.sp,
-                    color = DesktopTextSecondary.copy(alpha = 0.7f)
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.width(24.dp))
 
-        // --- 2. DESKTOP-SUCHLEISTE (MIT SHORTCUT PILL) ---
+        // --- 2. GOOGLE-STYLE PILL-SUCHLEISTE (VERKLEINERT FÜR ADMIN) ---
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .width(360.dp)
-                .height(42.dp)
-                .clip(RoundedCornerShape(21.dp))
-                .background(Color(0xFF191A20))
-                .border(1.dp, Color(0xFF2C2F3A), RoundedCornerShape(21.dp))
+                .weight(1f)
+                .widthIn(max = if (isAdmin) 340.dp else 560.dp)
+                .height(46.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isSearchFocused || searchQuery.isNotEmpty()) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
+                )
+                .then(
+                    if (isSearchFocused) {
+                        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    } else Modifier
+                )
                 .textCursor()
                 .clickable { searchFocusRequester.requestFocus() }
-                .padding(horizontal = 14.dp)
+                .padding(horizontal = 16.dp)
         ) {
             Icon(
                 painter = painterResource(Res.drawable.ic_search),
                 contentDescription = "Suchen",
-                tint = DesktopInputPlaceholder,
-                modifier = Modifier.size(18.dp)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Box(
                 modifier = Modifier.weight(1f),
@@ -137,8 +194,8 @@ fun DesktopTopHeader(
                     Text(
                         text = "Suchen in Plänen & Aufgaben...",
                         style = TextStyle(
-                             fontSize = 13.5.sp,
-                            color = DesktopInputPlaceholder
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
                 }
@@ -147,13 +204,14 @@ fun DesktopTopHeader(
                     onValueChange = onSearchQueryChange,
                     singleLine = true,
                     textStyle = TextStyle(
-                        fontSize = 13.5.sp,
-                        color = DesktopTextPrimary
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     ),
-                    cursorBrush = SolidColor(DesktopAccentBlue),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(searchFocusRequester)
+                        .onFocusChanged { isSearchFocused = it.isFocused }
                 )
             }
 
@@ -161,9 +219,9 @@ fun DesktopTopHeader(
                 Icon(
                     painter = painterResource(Res.drawable.ic_close),
                     contentDescription = "Suche löschen",
-                    tint = DesktopTextSecondary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(18.dp)
                         .handCursor()
                         .clickable { onSearchQueryChange("") }
                 )
@@ -171,37 +229,72 @@ fun DesktopTopHeader(
                 // Shortcut-Pill "Strg K"
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF242732))
-                        .border(1.dp, Color(0xFF383C4C), RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .handCursor()
                         .clickable { searchFocusRequester.requestFocus() }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = "Strg K",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = DesktopTextSecondary.copy(alpha = 0.8f)
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.width(16.dp))
+        Spacer(modifier = Modifier.weight(0.2f))
 
-        // --- 3. REFRESH BUTTON MIT HOVER & DREH-EFFEKT ---
+        // --- 3. LIGHT/DARK THEME TOGGLE ---
+        if (onToggleTheme != null) {
+            val themeInteraction = remember { MutableInteractionSource() }
+            val isThemeHovered by themeInteraction.collectIsHoveredAsState()
+
+            Box(
+                modifier = Modifier
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isThemeHovered) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                        else MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(
+                        interactionSource = themeInteraction,
+                        indication = null,
+                        onClick = onToggleTheme
+                    )
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isDarkTheme) "Hell" else "Dunkel",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+
+        // --- 4. REFRESH BUTTON MIT HOVER & DREH-EFFEKT ---
         val refreshInteraction = remember { MutableInteractionSource() }
         val isRefreshHovered by refreshInteraction.collectIsHoveredAsState()
 
         Box(
             modifier = Modifier
-                .size(42.dp)
+                .size(40.dp)
                 .clip(CircleShape)
-                .background(if (isRefreshHovered) Color.White.copy(alpha = 0.08f) else Color(0xFF191A20))
-                .border(1.dp, Color(0xFF2C2F3A), CircleShape)
+                .background(
+                    if (isRefreshHovered) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                    else Color.Transparent
+                )
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(
                     interactionSource = refreshInteraction,
@@ -222,32 +315,32 @@ fun DesktopTopHeader(
             Icon(
                 painter = painterResource(Res.drawable.ic_history),
                 contentDescription = "Aktualisieren",
-                tint = DesktopTextSecondary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(20.dp)
                     .rotate(rotationAnim.value)
             )
         }
 
-        // --- 4. KONTEXTUELLE AKTION (Z.B. "+ NEUE AUFGABE" ODER "+ NEUE KLAUSUR") ---
+        // --- 5. KONTEXTUELLE AKTION (Z.B. "+ NEUE AUFGABE" ODER "+ NEUE KLAUSUR") ---
         if (selectedTab == 3 || selectedTab == 4) {
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Button(
                 onClick = onPrimaryActionClicked,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = DesktopAccentBlue,
-                    contentColor = DesktopOnAccentBlue
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
                 modifier = Modifier
-                    .height(42.dp)
+                    .height(40.dp)
                     .pointerHoverIcon(PointerIcon.Hand)
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_add),
                     contentDescription = null,
-                    tint = DesktopOnAccentBlue,
+                    tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -255,9 +348,29 @@ fun DesktopTopHeader(
                     text = if (selectedTab == 4) "Neue Klausur" else "Neue Aufgabe",
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Medium
                     ),
-                    color = DesktopOnAccentBlue
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        }
+
+        // --- 6. GOOGLE-STYLE PROFIL-AVATAR OBEN RECHTS ---
+        if (onProfileClicked != null) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(onClick = onProfileClicked)
+            ) {
+                de.kjltowinkler.msapp.ui.account.AccountAvatar(
+                    accountName = accountName,
+                    avatarType = avatarType,
+                    avatarColorHex = avatarColorHex,
+                    avatarUrl = avatarUrl,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }

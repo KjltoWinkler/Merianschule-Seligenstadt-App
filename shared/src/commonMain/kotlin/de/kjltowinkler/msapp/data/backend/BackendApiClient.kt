@@ -11,6 +11,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLParameter
 import de.kjltowinkler.msapp.data.storage.PlatformStorage
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -197,6 +198,9 @@ object BackendApiClient {
                                     if (!isOwnEcho) {
                                         if (text.contains("exam", ignoreCase = true)) {
                                             onExamUpdateListener?.invoke()
+                                            if (text.contains("exams_synced", ignoreCase = true)) {
+                                                de.kjltowinkler.msapp.data.news.NewsRepository.loadNews(forceRefresh = true)
+                                            }
                                         } else {
                                             onTaskUpdateListener?.invoke()
                                             if (text.contains("list_invitation", ignoreCase = true)) {
@@ -907,8 +911,25 @@ object BackendApiClient {
             } else if (authToken != null) {
                 header(io.ktor.http.HttpHeaders.Authorization, "Bearer $authToken")
             }
+            header("X-School-Id", selectedSchoolId)
         }
         return response.status == HttpStatusCode.OK
+    }
+
+    suspend fun updateNews(item: de.kjltowinkler.msapp.data.news.NewsItem, adminKey: String? = null): Result<SimpleApiResponse> = runCatching {
+        val response = client.put("$serverUrl/api/admin/news/${item.id}") {
+            if (adminKey != null) {
+                header("X-Admin-Key", adminKey)
+            } else if (authToken != null) {
+                header(io.ktor.http.HttpHeaders.Authorization, "Bearer $authToken")
+            }
+            header("X-School-Id", selectedSchoolId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(item))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
     }
 
     // ==========================================
@@ -1072,5 +1093,328 @@ object BackendApiClient {
             header("X-Client-Instance-Id", clientInstanceId)
         }
         response.status == HttpStatusCode.OK
+    }
+
+    // ==========================================
+    // ADMIN PANEL API ENDPOINTS (IN-APP)
+    // ==========================================
+
+    @kotlinx.serialization.Serializable
+    data class AdminCreateUserDto(
+        val username: String,
+        val email: String,
+        val password: String = "",
+        val fullName: String = "",
+        val className: String = "9aR",
+        val schoolType: String = "Realschule",
+        val classTeacher: String = "Hr. Thomas",
+        val studentId: String = "",
+        val role: String = "USER"
+    )
+
+    @kotlinx.serialization.Serializable
+    data class AdminResetPasswordDto(val newPassword: String = "")
+
+    @kotlinx.serialization.Serializable
+    data class AdminServerStatsDto(
+        val status: String = "ONLINE",
+        val totalUsers: Int = 0,
+        val totalTasks: Int = 0,
+        val totalSubstitutions: Int = 0,
+        val substitutionsLastUpdated: Long = 0L,
+        val uptimeMillis: Long = 0L,
+        val freeMemoryMb: Long = 0L,
+        val totalMemoryMb: Long = 0L
+    )
+
+    @kotlinx.serialization.Serializable
+    data class AdminSchulportalStatusDto(
+        val hasCredentials: Boolean = false,
+        val schoolId: String = "",
+        val username: String = "",
+        val autoSyncEnabled: Boolean = true,
+        val syncIntervalMinutes: Int = 15,
+        val lastSyncTimestamp: Long = 0L,
+        val lastSyncText: String = "",
+        val lastStatusMessage: String = "",
+        val entriesCount: Int = 0
+    )
+
+    @kotlinx.serialization.Serializable
+    data class AdminSchulportalCredentialsDto(
+        val schoolId: String = "4322",
+        val username: String,
+        val password: String,
+        val autoSyncEnabled: Boolean = true,
+        val syncIntervalMinutes: Int = 15
+    )
+
+    @kotlinx.serialization.Serializable
+    data class AdminCreateSchoolDto(
+        val id: String? = null,
+        val name: String,
+        val shortName: String = "",
+        val city: String = "",
+        val schoolTypes: String = "Hauptschule,Realschule,Gymnasium",
+        val schulportalId: String = "",
+        val createDefaultAdmin: Boolean = true,
+        val adminUsername: String = "admin",
+        val adminPassword: String = ""
+    )
+
+    private fun requireAdminToken(): String = authToken ?: error("Admin-Anmeldung erforderlich.")
+
+    suspend fun adminFetchUsers(): Result<List<UserProfileDto>> = runCatching {
+        val token = requireAdminToken()
+        val response = client.get("$serverUrl/api/admin/users") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error("Fehler beim Laden der Benutzer: $body")
+    }
+
+    suspend fun adminCreateUser(req: AdminCreateUserDto): Result<UserProfileDto> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/users") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(req))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.Created || response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminDeleteUser(userId: String): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.delete("$serverUrl/api/admin/users/$userId") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminResetPassword(userId: String, newPassword: String = ""): Result<UserProfileDto> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/users/$userId/password") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(AdminResetPasswordDto(newPassword)))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminReset2Fa(userId: String): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/users/$userId/reset-2fa") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminFetchStats(): Result<AdminServerStatsDto> = runCatching {
+        val token = requireAdminToken()
+        val response = client.get("$serverUrl/api/admin/stats") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error("Statistiken konnten nicht geladen werden: $body")
+    }
+
+    suspend fun adminFetchSchulportalStatus(): Result<AdminSchulportalStatusDto> = runCatching {
+        val token = requireAdminToken()
+        val response = client.get("$serverUrl/api/admin/schulportal/status") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error("Schulportal-Status konnte nicht geladen werden: $body")
+    }
+
+    suspend fun adminSaveSchulportalCredentials(req: AdminSchulportalCredentialsDto): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/schulportal/credentials") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(req))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminTriggerSchulportalSync(): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/schulportal/sync") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminFetchTimetableClasses(): Result<List<String>> = runCatching {
+        val token = requireAdminToken()
+        val response = client.get("$serverUrl/api/admin/timetable/classes") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error("Klassen konnten nicht geladen werden: $body")
+    }
+
+    suspend fun adminDeleteTimetableClass(className: String): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.delete("$serverUrl/api/admin/timetable/${className.encodeURLParameter()}") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(body)
+    }
+
+    suspend fun adminFetchSchoolTasks(): Result<List<de.kjltowinkler.msapp.data.task.SchoolTaskItem>> = runCatching {
+        val token = requireAdminToken()
+        val response = client.get("$serverUrl/api/admin/school-tasks") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error("Schulaufgaben konnten nicht geladen werden: $body")
+    }
+
+    suspend fun adminSaveSchoolTask(task: de.kjltowinkler.msapp.data.task.SchoolTaskItem): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/school-tasks") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(task))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminDeleteSchoolTask(id: String): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.delete("$serverUrl/api/admin/school-tasks/$id") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(body)
+    }
+
+    suspend fun adminFetchSchoolExams(): Result<List<de.kjltowinkler.msapp.data.exam.SchoolExamItem>> = runCatching {
+        val token = requireAdminToken()
+        val response = client.get("$serverUrl/api/admin/school-exams") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error("Schulklausuren konnten nicht geladen werden: $body")
+    }
+
+    suspend fun adminSaveSchoolExam(exam: de.kjltowinkler.msapp.data.exam.SchoolExamItem): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/school-exams") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(exam))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK || response.status == HttpStatusCode.Created) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminDeleteSchoolExam(id: String): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.delete("$serverUrl/api/admin/school-exams/$id") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(body)
+    }
+
+    suspend fun adminFetchCourses(): Result<List<de.kjltowinkler.msapp.data.courses.SchoolCourseCatalogItem>> = runCatching {
+        val token = requireAdminToken()
+        val response = client.get("$serverUrl/api/admin/courses") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error("Kurse konnten nicht geladen werden: $body")
+    }
+
+    suspend fun adminSaveCourse(course: de.kjltowinkler.msapp.data.courses.SchoolCourseCatalogItem): Result<de.kjltowinkler.msapp.data.courses.SchoolCourseCatalogItem> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/courses") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(course))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminDeleteCourse(id: String): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.delete("$serverUrl/api/admin/courses/$id") {
+            header("Authorization", "Bearer $token")
+            header("X-School-Id", selectedSchoolId)
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(body)
+    }
+
+    suspend fun adminCreateSchool(req: AdminCreateSchoolDto): Result<SchoolInfoDto> = runCatching {
+        val token = requireAdminToken()
+        val response = client.post("$serverUrl/api/admin/schools") {
+            header("Authorization", "Bearer $token")
+            contentType(ContentType.Application.Json)
+            setBody(json.encodeToString(req))
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.Created || response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
+    }
+
+    suspend fun adminDeleteSchool(id: String): Result<SimpleApiResponse> = runCatching {
+        val token = requireAdminToken()
+        val response = client.delete("$serverUrl/api/admin/schools/${id.encodeURLParameter()}") {
+            header("Authorization", "Bearer $token")
+        }
+        val body = response.bodyAsText()
+        if (response.status == HttpStatusCode.OK) json.decodeFromString(body)
+        else error(runCatching { json.decodeFromString<SimpleApiResponse>(body).message }.getOrDefault(body))
     }
 }

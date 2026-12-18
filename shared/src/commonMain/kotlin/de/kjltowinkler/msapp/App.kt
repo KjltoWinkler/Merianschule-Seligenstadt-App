@@ -96,7 +96,8 @@ data class MockAccountState(
     val avatarColorHex: Long = 0xFF395A3CL,
     val avatarUrl: String? = null,
     val hasCustomPassword: Boolean = false,
-    val isTwoFactorEnabled: Boolean = false
+    val isTwoFactorEnabled: Boolean = false,
+    val isAdmin: Boolean = false
 )
 
 fun de.kjltowinkler.msapp.data.auth.UserProfileDto.toAccountState(): MockAccountState = MockAccountState(
@@ -111,7 +112,10 @@ fun de.kjltowinkler.msapp.data.auth.UserProfileDto.toAccountState(): MockAccount
     avatarColorHex = avatarColorHex,
     avatarUrl = avatarUrl,
     hasCustomPassword = hasCustomPassword,
-    isTwoFactorEnabled = isTwoFactorEnabled
+    isTwoFactorEnabled = isTwoFactorEnabled,
+    isAdmin = role.contains("ADMIN", ignoreCase = true) ||
+        username.equals("admin", ignoreCase = true) ||
+        email.startsWith("admin@", ignoreCase = true)
 )
 
 fun createMockAccount(
@@ -495,7 +499,21 @@ fun App() {
                                         clean.contains("einmal", ignoreCase = true)
                             val has2Fa = clean.contains("2fa", ignoreCase = true)
 
-                            if (hasOtp) {
+                            if (clean.equals("demo", ignoreCase = true) ||
+                                clean.equals("demo-admin", ignoreCase = true) ||
+                                clean.equals("demo admin", ignoreCase = true)
+                            ) {
+                                val demoIsAdmin = clean.contains("admin", ignoreCase = true)
+                                currentAccount = createMockAccount(
+                                    enteredUsername = if (demoIsAdmin) "Administrator" else "Sebastian Wagner",
+                                    hasCustomPassword = true,
+                                    isTwoFactorEnabled = false
+                                ).copy(isAdmin = demoIsAdmin)
+                                usernameError = null
+                                navController.navigateSingle(AppRoutes.HOME, setOf(AppRoutes.USERNAME, AppRoutes.WELCOME)) {
+                                    popUpTo(initialRoute) { inclusive = true }
+                                }
+                            } else if (hasOtp) {
                                 isOnboardingFlow = true
                                 currentAccount = createMockAccount(
                                     enteredUsername = clean,
@@ -1143,6 +1161,12 @@ fun App() {
                     onSettingsClicked = {
                         navController.navigate(AppRoutes.SETTINGS)
                     },
+                    isAdmin = currentAccount.isAdmin ||
+                        BackendApiClient.currentUser?.role?.contains("ADMIN", ignoreCase = true) == true ||
+                        currentAccount.loginUsername.equals("admin", ignoreCase = true) ||
+                        currentAccount.username.equals("Administrator", ignoreCase = true) ||
+                        currentAccount.username.equals("admin", ignoreCase = true) ||
+                        currentAccount.email.startsWith("admin@", ignoreCase = true),
                     onNotificationsClicked = {
                         navController.navigate(AppRoutes.NOTIFICATIONS)
                     },

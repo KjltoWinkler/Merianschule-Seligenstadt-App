@@ -73,9 +73,15 @@ fun AvatarPickerDialog(
     }
 
     val dialogBg = if (useMaterialYou) {
-        MaterialTheme.colorScheme.surfaceContainer
+        MaterialTheme.colorScheme.surfaceContainerHigh
     } else {
         Color(0xFF202820)
+    }
+
+    val cardSurface = if (useMaterialYou) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        Color(0xFF151B15)
     }
 
     val primaryColor = if (useMaterialYou) {
@@ -95,6 +101,15 @@ fun AvatarPickerDialog(
     } else {
         Color(0xFFA5ADA2)
     }
+
+    val avatarColorPalette = listOf(
+        0xFF1A73E8L, // Google Blue
+        0xFF395A3CL, // Merianschule Green
+        0xFF00796BL, // Teal
+        0xFF6B4FA2L, // Purple
+        0xFFC5221FL, // Google Red
+        0xFFE37400L  // Amber
+    )
 
     // --- GOOGLE FOTOS STYLE CROP SCREEN ---
     if (showCropScreen && pendingCropBytes != null) {
@@ -127,12 +142,12 @@ fun AvatarPickerDialog(
         if (!isUploading && !showCropScreen) onDismissRequest()
     }) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             color = dialogBg,
-            tonalElevation = 6.dp,
+            shadowElevation = 16.dp,
             modifier = Modifier
+                .widthIn(min = 340.dp, max = 440.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -141,47 +156,175 @@ fun AvatarPickerDialog(
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Profilbild auswählen",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = onSurfaceColor
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Große Live-Vorschau
-                Box(
-                    modifier = Modifier
-                        .size(88.dp)
-                        .border(3.dp, primaryColor, CircleShape)
-                        .padding(3.dp),
-                    contentAlignment = Alignment.Center
+                // Header mit Titel & Schließen-Button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (selectedType == "custom" && selectedLocalBitmap != null) {
-                        Image(
-                            bitmap = selectedLocalBitmap!!,
-                            contentDescription = "Profilbild Vorschau",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                        )
-                    } else {
-                        AccountAvatar(
-                            accountName = accountName,
-                            avatarType = selectedType,
-                            avatarColorHex = selectedColorHex,
-                            avatarUrl = if (selectedType == "custom") selectedAvatarUrl else null,
-                            modifier = Modifier.fillMaxSize()
+                    Text(
+                        text = "Profilbild ändern",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = onSurfaceColor
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { if (!isUploading) onDismissRequest() },
+                        enabled = !isUploading,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .handCursor()
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_close),
+                            contentDescription = "Schließen",
+                            tint = onSurfaceVariantColor,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Google-Style Vorschau-Card
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = cardSurface,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 22.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(104.dp)
+                                .border(2.dp, primaryColor, CircleShape)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selectedType == "custom" && selectedLocalBitmap != null) {
+                                Image(
+                                    bitmap = selectedLocalBitmap!!,
+                                    contentDescription = "Profilbild Vorschau",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            } else {
+                                AccountAvatar(
+                                    accountName = accountName,
+                                    avatarType = selectedType,
+                                    avatarColorHex = selectedColorHex,
+                                    avatarUrl = if (selectedType == "custom") selectedAvatarUrl else null,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = if (selectedType == "custom" && (selectedLocalBitmap != null || !selectedAvatarUrl.isNullOrBlank())) {
+                                "Eigenes Foto"
+                            } else {
+                                "Initialen-Avatar"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.5.sp,
+                                color = onSurfaceVariantColor
+                            )
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // Foto-Aktionen (Pill Buttons)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilledTonalButton(
+                                onClick = { pickImage() },
+                                enabled = !isUploading,
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .handCursor(),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ),
+                                shape = CircleShape
+                            ) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_edit),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (selectedType == "custom" && (selectedLocalBitmap != null || selectedAvatarUrl != null)) {
+                                        "Anderes Foto"
+                                    } else {
+                                        "Foto wählen"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+
+                            if (selectedType == "custom" && selectedLocalBytes != null) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        pendingCropBytes = selectedLocalBytes
+                                        showCropScreen = true
+                                    },
+                                    enabled = !isUploading,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .handCursor()
+                                ) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.ic_crop),
+                                        contentDescription = "Zuschneiden",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (selectedType == "custom" || !selectedAvatarUrl.isNullOrBlank() || selectedLocalBitmap != null) {
+                                OutlinedIconButton(
+                                    onClick = {
+                                        selectedType = "initials"
+                                        selectedLocalBytes = null
+                                        selectedLocalBitmap = null
+                                        selectedAvatarUrl = null
+                                    },
+                                    enabled = !isUploading,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .handCursor(),
+                                    colors = IconButtonDefaults.outlinedIconButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    )
+                                ) {
+                                    Icon(
+                                        painter = painterResource(Res.drawable.ic_delete),
+                                        contentDescription = "Foto entfernen",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (errorMessage != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = errorMessage!!,
                         color = MaterialTheme.colorScheme.error,
@@ -190,13 +333,13 @@ fun AvatarPickerDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // --- 1. Eigenes Bild hochladen ---
+                // --- Initialen-Farbe wählen ---
                 Text(
-                    text = "Eigenes Foto",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
+                    text = "Hintergrundfarbe (Initialen)",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
                         color = onSurfaceVariantColor
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -206,78 +349,43 @@ fun AvatarPickerDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
-                        onClick = { pickImage() },
-                        enabled = !isUploading,
-                        modifier = Modifier
-                            .weight(1f)
-                            .handCursor(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_edit),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (selectedType == "custom" && (selectedLocalBitmap != null || selectedAvatarUrl != null)) "Anderes Foto" else "Foto wählen",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    if (selectedType == "custom" && selectedLocalBytes != null) {
-                        IconButton(
-                            onClick = {
-                                pendingCropBytes = selectedLocalBytes
-                                showCropScreen = true
-                            },
-                            enabled = !isUploading,
-                            modifier = Modifier.handCursor()
+                    avatarColorPalette.forEach { colorHex ->
+                        val isColorSelected = selectedType != "custom" && selectedColorHex == colorHex
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(colorHex))
+                                .then(
+                                    if (isColorSelected) {
+                                        Modifier.border(2.5.dp, onSurfaceColor, CircleShape)
+                                    } else Modifier
+                                )
+                                .handCursor()
+                                .clickable(enabled = !isUploading) {
+                                    selectedType = "initials"
+                                    selectedColorHex = colorHex
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_crop),
-                                contentDescription = "Zuschneiden",
-                                tint = primaryColor
-                            )
-                        }
-                    }
-
-                    if (selectedType == "custom" || !selectedAvatarUrl.isNullOrBlank() || selectedLocalBitmap != null) {
-                        OutlinedButton(
-                            onClick = {
-                                selectedType = "initials"
-                                selectedLocalBytes = null
-                                selectedLocalBitmap = null
-                                selectedAvatarUrl = null
-                            },
-                            enabled = !isUploading,
-                            modifier = Modifier.handCursor(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            )
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.ic_delete),
-                                contentDescription = "Foto entfernen",
-                                modifier = Modifier.size(18.dp)
-                            )
+                            if (isColorSelected) {
+                                Icon(
+                                    painter = painterResource(Res.drawable.ic_check),
+                                    contentDescription = "Ausgewählt",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Aktionen
+                // Footer Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -290,7 +398,7 @@ fun AvatarPickerDialog(
                     ) {
                         Text(
                             text = "Abbrechen",
-                            color = onSurfaceVariantColor,
+                            color = primaryColor,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -362,7 +470,7 @@ fun AvatarPickerDialog(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = primaryColor
                         ),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = CircleShape
                     ) {
                         if (isUploading) {
                             CircularProgressIndicator(

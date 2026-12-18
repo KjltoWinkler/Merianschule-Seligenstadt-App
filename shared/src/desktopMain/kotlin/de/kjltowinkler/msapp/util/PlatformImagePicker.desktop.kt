@@ -5,9 +5,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.awt.FileDialog
-import java.awt.Frame
 import java.io.File
+import javax.swing.JFileChooser
+import javax.swing.SwingUtilities
+import javax.swing.filechooser.FileNameExtensionFilter
 
 @Composable
 actual fun rememberPlatformImagePicker(
@@ -15,33 +16,46 @@ actual fun rememberPlatformImagePicker(
 ): () -> Unit {
     val scope = rememberCoroutineScope()
     return {
-        scope.launch(Dispatchers.IO) {
-            try {
-                val dialog = FileDialog(null as Frame?, "Profilbild auswählen", FileDialog.LOAD)
-                dialog.setFilenameFilter { _, name ->
-                    val lower = name.lowercase()
-                    lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp")
-                }
-                dialog.isVisible = true
-                val dir = dialog.directory
-                val file = dialog.file
-                if (dir != null && file != null) {
-                    val selectedFile = File(dir, file)
-                    if (selectedFile.exists() && selectedFile.isFile) {
-                        val bytes = selectedFile.readBytes()
-                        val ext = selectedFile.extension.lowercase()
+        scope.launch {
+            val picked = withContext(Dispatchers.IO) {
+                try {
+                    var selectedFile: File? = null
+                    val showChooser = {
+                        val chooser = JFileChooser().apply {
+                            dialogTitle = "Profilbild auswählen"
+                            isAcceptAllFileFilterUsed = true
+                            fileFilter = FileNameExtensionFilter(
+                                "Bilder (PNG, JPG, WebP)",
+                                "png", "jpg", "jpeg", "webp"
+                            )
+                        }
+                        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                            selectedFile = chooser.selectedFile
+                        }
+                    }
+                    if (SwingUtilities.isEventDispatchThread()) {
+                        showChooser()
+                    } else {
+                        SwingUtilities.invokeAndWait(showChooser)
+                    }
+                    val file = selectedFile
+                    if (file != null && file.exists() && file.isFile) {
+                        val bytes = file.readBytes()
+                        val ext = file.extension.lowercase()
                         val mimeType = when (ext) {
                             "png" -> "image/png"
                             "webp" -> "image/webp"
                             else -> "image/jpeg"
                         }
-                        withContext(Dispatchers.Main) {
-                            onImagePicked(bytes, mimeType)
-                        }
-                    }
+                        bytes to mimeType
+                    } else null
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                    null
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            }
+            if (picked != null) {
+                onImagePicked(picked.first, picked.second)
             }
         }
     }

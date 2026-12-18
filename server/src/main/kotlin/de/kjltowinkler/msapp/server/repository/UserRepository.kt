@@ -383,6 +383,104 @@ object UserRepository {
         }
     }
 
+    suspend fun adminUpdateUser(
+        userId: String,
+        username: String? = null,
+        email: String? = null,
+        fullName: String? = null,
+        className: String? = null,
+        schoolType: String? = null,
+        classTeacher: String? = null,
+        studentId: String? = null,
+        role: String? = null
+    ): UserProfileDto? = DatabaseFactory.query { conn ->
+        val current = findByIdSync(conn, userId) ?: return@query null
+        val now = System.currentTimeMillis()
+
+        val newUsername = username?.trim() ?: current.username
+        val newEmail = email?.trim() ?: current.email
+        val newFullName = fullName?.trim() ?: current.fullName
+        val newClassName = className?.trim() ?: current.className
+        val newSchoolType = schoolType?.trim() ?: current.schoolType
+        val newClassTeacher = classTeacher?.trim() ?: current.classTeacher
+        val newStudentId = when {
+            studentId == null -> current.studentId
+            studentId.isBlank() -> ""
+            studentId.trim().startsWith("#") -> studentId.trim()
+            else -> "#${studentId.trim()}"
+        }
+        val newRole = role?.trim()?.uppercase()?.takeIf { it == "ADMIN" || it == "USER" } ?: current.role
+
+        if (newUsername.isBlank()) {
+            throw IllegalArgumentException("Benutzername darf nicht leer sein.")
+        }
+        if (newEmail.isBlank()) {
+            throw IllegalArgumentException("E-Mail darf nicht leer sein.")
+        }
+
+        if (!newUsername.equals(current.username, ignoreCase = false)) {
+            conn.prepareStatement("SELECT 1 FROM users WHERE username = ? AND id != ? LIMIT 1").use { stmt ->
+                stmt.setString(1, newUsername)
+                stmt.setString(2, userId)
+                stmt.executeQuery().use { rs ->
+                    if (rs.next()) throw IllegalArgumentException("Der Benutzername \"$newUsername\" ist bereits vergeben.")
+                }
+            }
+        }
+        if (!newEmail.equals(current.email, ignoreCase = false)) {
+            conn.prepareStatement("SELECT 1 FROM users WHERE email = ? AND id != ? LIMIT 1").use { stmt ->
+                stmt.setString(1, newEmail)
+                stmt.setString(2, userId)
+                stmt.executeQuery().use { rs ->
+                    if (rs.next()) throw IllegalArgumentException("Die E-Mail \"$newEmail\" ist bereits vergeben.")
+                }
+            }
+        }
+        if (newStudentId.isNotBlank() && newStudentId != current.studentId) {
+            conn.prepareStatement("SELECT 1 FROM users WHERE student_id = ? AND id != ? LIMIT 1").use { stmt ->
+                stmt.setString(1, newStudentId)
+                stmt.setString(2, userId)
+                stmt.executeQuery().use { rs ->
+                    if (rs.next()) throw IllegalArgumentException("Die Schüler-ID \"$newStudentId\" ist bereits vergeben.")
+                }
+            }
+        }
+
+        val sql = """
+            UPDATE users SET
+                username = ?, email = ?, student_id = ?, full_name = ?,
+                class_name = ?, school_type = ?, class_teacher = ?,
+                role = ?, updated_at = ?
+            WHERE id = ?;
+        """.trimIndent()
+
+        conn.prepareStatement(sql).use { stmt ->
+            stmt.setString(1, newUsername)
+            stmt.setString(2, newEmail)
+            stmt.setString(3, newStudentId)
+            stmt.setString(4, newFullName)
+            stmt.setString(5, newClassName)
+            stmt.setString(6, newSchoolType)
+            stmt.setString(7, newClassTeacher)
+            stmt.setString(8, newRole)
+            stmt.setLong(9, now)
+            stmt.setString(10, userId)
+            stmt.executeUpdate()
+        }
+
+        current.copy(
+            username = newUsername,
+            email = newEmail,
+            studentId = newStudentId,
+            fullName = newFullName,
+            className = newClassName,
+            schoolType = newSchoolType,
+            classTeacher = newClassTeacher,
+            role = newRole,
+            updatedAt = now
+        ).toDto()
+    }
+
     suspend fun deleteUser(id: String): Boolean = DatabaseFactory.query { conn ->
         val sql = "DELETE FROM users WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->

@@ -3,9 +3,13 @@ package de.kjltowinkler.msapp.ui.desktop
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -39,10 +43,20 @@ import kotlinx.coroutines.launch
 @Composable
 fun DesktopHomeScreen(
     accountName: String = "Sebastian Wagner",
+    accountEmail: String = "sebastian.wagner@mssof.onmicrosoft.com",
+    className: String = "9aR",
+    schoolType: String = "Realschule",
+    classTeacher: String = "Hr. Thomas",
+    studentId: String = "",
     gradeAndSchool: String = "Klasse 9aR • Realschule",
     avatarType: String = "initials",
     avatarColorHex: Long = 0xFF395A3CL,
     avatarUrl: String? = null,
+    onAvatarChanged: (avatarType: String, avatarColorHex: Long) -> Unit = { _, _ -> },
+    onAvatarUrlChanged: ((avatarType: String, avatarColorHex: Long, avatarUrl: String?) -> Unit)? = null,
+    onSettingsClicked: () -> Unit = {},
+    onLogoutClicked: () -> Unit = {},
+    isAdmin: Boolean = false,
     onProfileClicked: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -89,6 +103,9 @@ fun DesktopHomeScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var showNewTaskDialog by remember { mutableStateOf(false) }
     var showNewExamDialog by remember { mutableStateOf(false) }
+    var showAccountMenu by remember { mutableStateOf(false) }
+    val adminRailState = rememberWideNavigationRailState()
+    var activeAdminSection by remember { mutableStateOf<AdminSection?>(null) }
     var isNewTaskStarred by remember { mutableStateOf(false) }
     var newTaskTargetListId by remember { mutableStateOf("my_tasks") }
     var isNewTaskSchoolTask by remember { mutableStateOf(false) }
@@ -119,11 +136,20 @@ fun DesktopHomeScreen(
         SubstitutionStateManager.isNew(it.id) || SubstitutionStateManager.isMarked(it.id)
     }
 
-    DesktopTheme {
+    val effectiveIsAdmin = isAdmin ||
+        de.kjltowinkler.msapp.data.backend.BackendApiClient.currentUser?.role?.contains("ADMIN", ignoreCase = true) == true ||
+        accountEmail.startsWith("admin@", ignoreCase = true) ||
+        accountName.equals("admin", ignoreCase = true) ||
+        accountName.equals("Administrator", ignoreCase = true)
+
+    val systemDark = isSystemInDarkTheme()
+    var isDarkTheme by rememberSaveable { mutableStateOf(systemDark) }
+
+    DesktopTheme(darkTheme = isDarkTheme) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(DesktopBackground)
+                .background(MaterialTheme.colorScheme.background)
                 .onKeyEvent { keyEvent ->
                     // Tastatur-Shortcuts für Desktop Power-User
                     if (keyEvent.type == KeyEventType.KeyDown && (keyEvent.isCtrlPressed || keyEvent.isMetaPressed)) {
@@ -162,16 +188,38 @@ fun DesktopHomeScreen(
                 }
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
+                // --- 0. MATERIAL 3 EXPRESSIVE ADMIN NAVIGATION RAIL ---
+                if (effectiveIsAdmin) {
+                    AdminModalWideNavigationRail(
+                        railState = adminRailState,
+                        selectedSection = activeAdminSection,
+                        onSectionSelected = { activeAdminSection = it }
+                    )
+                }
+
                 // --- 1. LINKE NAVIGATIONS-SIDEBAR ---
                 DesktopNavigationSidebar(
                     selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it },
+                    onTabSelected = {
+                        activeAdminSection = null
+                        selectedTab = it
+                    },
                     accountName = accountName,
                     gradeAndSchool = gradeAndSchool,
                     avatarType = avatarType,
                     avatarColorHex = avatarColorHex,
                     avatarUrl = avatarUrl,
-                    onProfileClicked = onProfileClicked,
+                    onProfileClicked = {
+                        showAccountMenu = true
+                        onProfileClicked()
+                    },
+                    onCreateClicked = {
+                        if (selectedTab == 4) {
+                            showNewExamDialog = true
+                        } else {
+                            showNewTaskDialog = true
+                        }
+                    },
                     substitutionBadgeCount = substitutionsCount,
                     tasksBadgeCount = tasksCount,
                     examsBadgeCount = de.kjltowinkler.msapp.data.exam.ExamsRepository.getUpcomingExams().size
@@ -182,7 +230,7 @@ fun DesktopHomeScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .background(DesktopBackground)
+                        .background(MaterialTheme.colorScheme.background)
                 ) {
                     // Top-Header mit Titeln, Suche & Aktionen
                     DesktopTopHeader(
@@ -207,15 +255,46 @@ fun DesktopHomeScreen(
                             } else {
                                 showNewTaskDialog = true
                             }
+                        },
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = { isDarkTheme = !isDarkTheme },
+                        accountName = accountName,
+                        avatarType = avatarType,
+                        avatarColorHex = avatarColorHex,
+                        avatarUrl = avatarUrl,
+                        onProfileClicked = {
+                            showAccountMenu = true
+                            onProfileClicked()
+                        },
+                        isAdmin = effectiveIsAdmin,
+                        activeAdminSection = activeAdminSection,
+                        onAdminMenuClicked = {
+                            coroutineScope.launch {
+                                if (adminRailState.targetValue == androidx.compose.material3.WideNavigationRailValue.Expanded) {
+                                    adminRailState.collapse()
+                                } else {
+                                    adminRailState.expand()
+                                }
+                            }
                         }
                     )
 
-                    // Hauptbereich für den aktiven Tab mit weichem Animationsübergang
-                    Box(
+                    // Hauptbereich im abgerundeten Google-Workspace-Content-Sheet
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
+                            .padding(end = 16.dp, bottom = 16.dp)
                     ) {
+                        if (effectiveIsAdmin && activeAdminSection != null) {
+                            DesktopAdminPanelScreen(
+                                section = activeAdminSection!!,
+                                onBackToApp = { activeAdminSection = null },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
                         AnimatedContent(
                             targetState = selectedTab,
                             transitionSpec = {
@@ -289,6 +368,7 @@ fun DesktopHomeScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
@@ -314,6 +394,25 @@ fun DesktopHomeScreen(
                     existingExam = null,
                     isDesktop = true,
                     onDismiss = { showNewExamDialog = false }
+                )
+            }
+
+            if (showAccountMenu) {
+                DesktopAccountMenuDialog(
+                    onDismissRequest = { showAccountMenu = false },
+                    accountName = accountName,
+                    accountEmail = accountEmail,
+                    className = className,
+                    schoolType = schoolType,
+                    classTeacher = classTeacher,
+                    studentId = studentId,
+                    avatarType = avatarType,
+                    avatarColorHex = avatarColorHex,
+                    avatarUrl = avatarUrl,
+                    onAvatarChanged = onAvatarChanged,
+                    onAvatarUrlChanged = onAvatarUrlChanged,
+                    onSettingsClicked = onSettingsClicked,
+                    onLogoutClicked = onLogoutClicked
                 )
             }
 

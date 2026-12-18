@@ -41,16 +41,17 @@ fun screenCardContainerColor(): Color {
 }
 
 /**
- * Spezielles Theme für die Desktop- und Webversion:
- * Verwendet garantiert die exakten Figma-Farben OHNE Material You (Dynamic Colors).
+ * Spezielles Theme für die Desktop- und Webversion im modernen Google-Workspace-Stil:
+ * Unterstützt Light & Dark Mode mit Material-3-Tonal-Surfaces.
  */
 @Composable
 fun DesktopTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
     val typography = getAppTypography()
     MaterialTheme(
-        colorScheme = DesktopDarkColorScheme,
+        colorScheme = if (darkTheme) GoogleWorkspaceDarkColorScheme else GoogleWorkspaceLightColorScheme,
         typography = typography,
         content = {
             androidx.compose.runtime.CompositionLocalProvider(

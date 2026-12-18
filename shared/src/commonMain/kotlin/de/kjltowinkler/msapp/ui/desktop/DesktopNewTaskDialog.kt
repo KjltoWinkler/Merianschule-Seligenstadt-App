@@ -90,12 +90,15 @@ fun DesktopNewTaskDialog(
     Dialog(onDismissRequest = onDismissRequest) {
         Surface(
             modifier = Modifier
-                .width(480.dp)
+                .width(500.dp)
                 .wrapContentHeight(),
-            shape = RoundedCornerShape(20.dp),
-            color = DesktopCardBackground, // #0B0B0D
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2C2F3A)),
-            shadowElevation = 16.dp
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            ),
+            shadowElevation = 12.dp
         ) {
             Column(
                 modifier = Modifier
@@ -108,11 +111,11 @@ fun DesktopNewTaskDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Neue Aufgabe erstellen",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            color = DesktopTextPrimary
+                        text = "Neue Aufgabe",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurface
                         ),
                         modifier = Modifier.weight(1f)
                     )
@@ -125,7 +128,7 @@ fun DesktopNewTaskDialog(
                         Icon(
                             painter = painterResource(if (isStarred) Res.drawable.ic_star_filled else Res.drawable.ic_star_outline),
                             contentDescription = "Favorit",
-                            tint = if (isStarred) Color(0xFFFFC107) else DesktopTextSecondary.copy(alpha = 0.6f),
+                            tint = if (isStarred) Color(0xFFFFC107) else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -138,7 +141,7 @@ fun DesktopNewTaskDialog(
                         Icon(
                             painter = painterResource(Res.drawable.ic_close),
                             contentDescription = "Schließen",
-                            tint = DesktopTextSecondary.copy(alpha = 0.7f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -148,12 +151,10 @@ fun DesktopNewTaskDialog(
 
                 // Titel Eingabefeld
                 Text(
-                    text = "TITEL DER AUFGABE",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
-                        color = DesktopInputPlaceholder
+                    text = "Titel",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
 
@@ -162,15 +163,15 @@ fun DesktopNewTaskDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF16171D))
-                        .border(1.dp, Color(0xFF2C2F3A), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     if (title.isEmpty()) {
                         Text(
                             text = "z. B. Mathe Seite 45 Nr. 2",
-                            style = TextStyle(fontSize = 14.5.sp, color = DesktopInputPlaceholder)
+                            style = TextStyle(fontSize = 14.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
                         )
                     }
                     BasicTextField(
@@ -180,9 +181,9 @@ fun DesktopNewTaskDialog(
                         textStyle = TextStyle(
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = DesktopTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         ),
-                        cursorBrush = SolidColor(DesktopAccentBlue),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { submitTask() }),
                         modifier = Modifier
@@ -195,12 +196,10 @@ fun DesktopNewTaskDialog(
 
                 // Beschreibung Eingabefeld
                 Text(
-                    text = "BESCHREIBUNG / NOTIZEN (OPTIONAL)",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.sp,
-                        color = DesktopInputPlaceholder
+                    text = "Notizen (optional)",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
 
@@ -209,16 +208,16 @@ fun DesktopNewTaskDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(90.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF16171D))
-                        .border(1.dp, Color(0xFF2C2F3A), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .height(92.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     if (description.isEmpty()) {
                         Text(
                             text = "Zusätzliche Details, Quellen oder Links eingeben...",
-                            style = TextStyle(fontSize = 13.5.sp, color = DesktopInputPlaceholder)
+                            style = TextStyle(fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
                         )
                     }
                     BasicTextField(
@@ -226,21 +225,20 @@ fun DesktopNewTaskDialog(
                         onValueChange = { description = it },
                         textStyle = TextStyle(
                             fontSize = 13.5.sp,
-                            color = DesktopTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         ),
-                        cursorBrush = SolidColor(DesktopAccentBlue),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxSize()
                     )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Schnellauswahl Fälligkeitsdatum & Liste
+                // Schnellauswahl Fälligkeitsdatum (M3 Filter Chips)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Datum Chips
                     val dates = buildList {
                         add("Heute")
                         add("Morgen")
@@ -259,25 +257,26 @@ fun DesktopNewTaskDialog(
                         Box(
                             modifier = Modifier
                                 .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(CircleShape)
                                 .background(
-                                    if (isDateSelected) DesktopAccountChipBackground else Color(0xFF1E2129)
+                                    if (isDateSelected) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surface
                                 )
                                 .border(
                                     1.dp,
-                                    if (isDateSelected) DesktopAccentBlue else Color(0xFF2C2F3A),
-                                    RoundedCornerShape(8.dp)
+                                    if (isDateSelected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+                                    CircleShape
                                 )
                                 .pointerHoverIcon(PointerIcon.Hand)
                                 .clickable { selectedDateText = dateLabel }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 text = displayLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isDateSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isDateSelected) DesktopAccentBlue else DesktopTextSecondary
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isDateSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isDateSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
                         }
@@ -300,29 +299,29 @@ fun DesktopNewTaskDialog(
                             text = "Abbrechen",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontSize = 14.sp,
-                                color = DesktopTextSecondary
+                                color = MaterialTheme.colorScheme.primary
                             )
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
 
                     Button(
                         onClick = submitTask,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = DesktopAccentBlue,
-                            contentColor = DesktopOnAccentBlue
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                         enabled = title.isNotBlank(),
                         modifier = Modifier.pointerHoverIcon(PointerIcon.Hand)
                     ) {
                         Text(
-                            text = "Aufgabe anlegen",
+                            text = "Speichern",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         )
                     }

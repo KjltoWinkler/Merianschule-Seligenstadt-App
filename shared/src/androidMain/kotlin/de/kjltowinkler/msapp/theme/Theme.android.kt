@@ -29,7 +29,7 @@ actual fun AppTheme(
     // to UltraBlack (1000) with synthetic distortion.
     // Moderating it to +100 ensures the font is clearly, beautifully bold without
     // distorting character shapes, exactly like native Google Workspace apps.
-    val (context, configuration) = remember(rawContext, rawConfig) {
+    val (fontContext, configuration) = remember(rawContext, rawConfig) {
         if (!isInspection && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && rawConfig.fontWeightAdjustment > 0) {
             val adjustedConfig = android.content.res.Configuration(rawConfig).apply {
                 fontWeightAdjustment = 0
@@ -55,12 +55,13 @@ actual fun AppTheme(
     }
 
     val typography = getAppTypography()
-    val fontFamilyResolver = remember(context) {
-        createFontFamilyResolver(context)
+    val fontFamilyResolver = remember(fontContext) {
+        createFontFamilyResolver(fontContext)
     }
 
+    // Keep LocalContext as rawContext (the host Activity) so Activity-bound lookups like
+    // LocalActivityResultRegistryOwner (used by rememberLauncherForActivityResult) keep working.
     CompositionLocalProvider(
-        LocalContext provides context,
         LocalConfiguration provides configuration,
         LocalFontFamilyResolver provides fontFamilyResolver,
         androidx.compose.material3.LocalTextStyle provides typography.bodyMedium

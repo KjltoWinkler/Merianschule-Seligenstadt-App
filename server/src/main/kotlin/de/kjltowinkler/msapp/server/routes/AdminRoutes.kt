@@ -55,6 +55,18 @@ data class AdminCreateUserRequest(
 )
 
 @Serializable
+data class AdminUpdateUserRequest(
+    val username: String? = null,
+    val email: String? = null,
+    val fullName: String? = null,
+    val className: String? = null,
+    val schoolType: String? = null,
+    val classTeacher: String? = null,
+    val studentId: String? = null,
+    val role: String? = null
+)
+
+@Serializable
 data class AdminUserCoursesRequest(
     val courseIds: List<String> = emptyList()
 )
@@ -173,6 +185,44 @@ fun Route.adminRoutes() {
                     call.respond(HttpStatusCode.Conflict, SimpleApiResponse(false, e.message ?: "Benutzer existiert bereits."))
                 } catch (e: Exception) {
                     call.respond(HttpStatusCode.InternalServerError, SimpleApiResponse(false, "Fehler beim Erstellen des Benutzers: ${e.message}"))
+                }
+            }
+
+            put("/{id}") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@put
+                }
+                val id = call.parameters["id"]
+                if (id.isNullOrBlank()) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "ID fehlt."))
+                    return@put
+                }
+                val req = runCatching { call.receive<AdminUpdateUserRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Benutzerdaten."))
+                    return@put
+                }
+                try {
+                    val updated = UserRepository.adminUpdateUser(
+                        userId = id,
+                        username = req.username,
+                        email = req.email,
+                        fullName = req.fullName,
+                        className = req.className,
+                        schoolType = req.schoolType,
+                        classTeacher = req.classTeacher,
+                        studentId = req.studentId,
+                        role = req.role
+                    )
+                    if (updated != null) {
+                        call.respond(HttpStatusCode.OK, updated)
+                    } else {
+                        call.respond(HttpStatusCode.NotFound, SimpleApiResponse(false, "Benutzer nicht gefunden."))
+                    }
+                } catch (e: IllegalArgumentException) {
+                    call.respond(HttpStatusCode.Conflict, SimpleApiResponse(false, e.message ?: "Konflikt beim Aktualisieren des Benutzers."))
+                } catch (e: Exception) {
+                    call.respond(HttpStatusCode.InternalServerError, SimpleApiResponse(false, "Fehler beim Aktualisieren des Benutzers: ${e.message}"))
                 }
             }
 
@@ -646,6 +696,97 @@ fun Route.adminRoutes() {
                 call.respond(HttpStatusCode.OK, de.kjltowinkler.msapp.server.service.SchulportalSyncService.getStatus())
             }
 
+            post("/settings") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@post
+                }
+                val req = runCatching { call.receive<de.kjltowinkler.msapp.server.service.SetSchulportalSettingsRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Einstellungen."))
+                    return@post
+                }
+                de.kjltowinkler.msapp.server.service.SchulportalSyncService.saveSettings(req)
+                call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Sync-Einstellungen gespeichert."))
+            }
+
+            get("/accounts") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@get
+                }
+                call.respond(HttpStatusCode.OK, de.kjltowinkler.msapp.server.service.SchulportalSyncService.getAccounts())
+            }
+
+            post("/accounts") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@post
+                }
+                val req = runCatching { call.receive<de.kjltowinkler.msapp.server.service.SaveSchulportalAccountRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Zugangsdaten."))
+                    return@post
+                }
+                val saveResult = de.kjltowinkler.msapp.server.service.SchulportalSyncService.saveAccount(req)
+                if (saveResult.isFailure) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, saveResult.exceptionOrNull()?.message ?: "Fehler beim Speichern."))
+                    return@post
+                }
+                val saved = saveResult.getOrThrow()
+                val syncResult = de.kjltowinkler.msapp.server.service.SchulportalSyncService.syncAccount(saved.id, force = true)
+                if (syncResult.isSuccess) {
+                    call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Zugang für Klasse ${saved.className} gespeichert und ${syncResult.getOrNull()} Einträge synchronisiert."))
+                } else {
+                    call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Zugang für Klasse ${saved.className} gespeichert. Sync-Hinweis: ${syncResult.exceptionOrNull()?.message}"))
+                }
+            }
+
+            put("/accounts/{id}") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@put
+                }
+                val id = call.parameters["id"] ?: ""
+                val req = runCatching { call.receive<de.kjltowinkler.msapp.server.service.SaveSchulportalAccountRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Ungültige Zugangsdaten."))
+                    return@put
+                }
+                val saveResult = de.kjltowinkler.msapp.server.service.SchulportalSyncService.saveAccount(req.copy(id = id))
+                if (saveResult.isFailure) {
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, saveResult.exceptionOrNull()?.message ?: "Fehler beim Speichern."))
+                    return@put
+                }
+                val saved = saveResult.getOrThrow()
+                call.respond(HttpStatusCode.OK, saved)
+            }
+
+            delete("/accounts/{id}") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@delete
+                }
+                val id = call.parameters["id"] ?: ""
+                val ok = de.kjltowinkler.msapp.server.service.SchulportalSyncService.deleteAccount(id)
+                if (ok) {
+                    call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Schulportal-Zugang gelöscht."))
+                } else {
+                    call.respond(HttpStatusCode.NotFound, SimpleApiResponse(false, "Zugang nicht gefunden."))
+                }
+            }
+
+            post("/accounts/{id}/sync") {
+                if (!verifyAdminAccess(call)) {
+                    call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+                    return@post
+                }
+                val id = call.parameters["id"] ?: ""
+                val result = de.kjltowinkler.msapp.server.service.SchulportalSyncService.syncAccount(id, force = true)
+                if (result.isSuccess) {
+                    call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Klasse synchronisiert (${result.getOrNull() ?: 0} Einträge gesamt)."))
+                } else {
+                    call.respond(HttpStatusCode.BadGateway, SimpleApiResponse(false, result.exceptionOrNull()?.message ?: "Synchronisation fehlgeschlagen."))
+                }
+            }
+
             post("/credentials") {
                 if (!verifyAdminAccess(call)) {
                     call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
@@ -755,6 +896,42 @@ fun Route.adminRoutes() {
                 }
                 val effective = if (exam.title.isBlank()) exam.copy(title = "Klausur ${exam.subject.trim()}") else exam
                 val saved = de.kjltowinkler.msapp.server.repository.ExamServerRepository.upsertSchoolExam(effective)
+                runCatching {
+                    val newsId = "news_school_exam_${saved.id}"
+                    val formattedDate = saved.date.trim().let { raw ->
+                        val parts = raw.split("-")
+                        if (parts.size == 3) "${parts[2]}.${parts[1]}.${parts[0]}" else raw
+                    }
+                    val dateWithTime = listOf(formattedDate, saved.time.trim())
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • ")
+                    val descParts = buildList {
+                        if (saved.subject.isNotBlank()) add("Fach: ${saved.subject.trim()}")
+                        if (saved.targetClass.isNotBlank()) add("Klasse ${saved.targetClass.trim()}")
+                        if (saved.room.isNotBlank()) add("Raum ${saved.room.trim()}")
+                        if (saved.description.isNotBlank()) add(saved.description.trim())
+                    }
+                    val subjectTag = saved.subject.trim().ifBlank { saved.title.trim() }
+                    val examNews = de.kjltowinkler.msapp.data.news.NewsItem(
+                        id = newsId,
+                        title = saved.title,
+                        description = descParts.joinToString(" • "),
+                        imageUrl = "res:subject:$subjectTag",
+                        type = de.kjltowinkler.msapp.data.news.NewsType.ANNOUNCEMENT,
+                        dateText = dateWithTime,
+                        timestamp = System.currentTimeMillis(),
+                        author = saved.creatorName.ifBlank { "Schulleitung" },
+                        isFeatured = true
+                    )
+                    val existingNews = de.kjltowinkler.msapp.server.repository.NewsServerRepository.getById(newsId)
+                    if (existingNews != null) {
+                        de.kjltowinkler.msapp.server.repository.NewsServerRepository.update(
+                            examNews.copy(createdAt = existingNews.createdAt)
+                        )
+                    } else {
+                        de.kjltowinkler.msapp.server.repository.NewsServerRepository.create(examNews)
+                    }
+                }
                 TaskWebSocketManager.broadcastTaskUpdate(reason = "exams_synced")
                 call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Klausurtermin '${saved.title}' erfolgreich gespeichert."))
             }
@@ -771,6 +948,9 @@ fun Route.adminRoutes() {
                 }
                 val deleted = de.kjltowinkler.msapp.server.repository.ExamServerRepository.deleteSchoolExam(examId)
                 if (deleted) {
+                    runCatching {
+                        de.kjltowinkler.msapp.server.repository.NewsServerRepository.delete("news_school_exam_$examId")
+                    }
                     TaskWebSocketManager.broadcastTaskUpdate(reason = "exams_synced")
                     call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Klausurtermin erfolgreich gelöscht."))
                 } else {

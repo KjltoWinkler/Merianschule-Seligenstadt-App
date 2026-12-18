@@ -296,7 +296,12 @@ object ExamsRepository {
 
     fun archiveExam(examId: String, archived: Boolean = true) {
         val existing = _exams.find { it.id == examId } ?: return
-        if (existing.isClassExam || existing.id.startsWith("school_exam_")) return
+        val isAdminExam = existing.isClassExam || existing.id.startsWith("school_exam_")
+        if (isAdminExam && archived) {
+            val todayIso = getTodayDate().toIsoString()
+            val isFinished = existing.grade.isNotBlank() || (existing.date.isNotBlank() && existing.date < todayIso)
+            if (!isFinished) return
+        }
         if (existing.isArchived == archived) return
         updateExam(existing.copy(isArchived = archived))
     }

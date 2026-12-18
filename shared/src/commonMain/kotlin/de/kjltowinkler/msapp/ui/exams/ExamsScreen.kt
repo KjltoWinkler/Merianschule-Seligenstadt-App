@@ -516,10 +516,11 @@ fun ExamsScreen(
 
                                     key(exam.id) {
                                         val hasGradeEffect = gradeEffectExamId == exam.id
+                                        val isFinished = exam.grade.isNotBlank() || (exam.date.isNotBlank() && exam.date < todayIso)
                                         SwipeableExamItem(
                                             exam = exam,
                                             cardShape = cardShape,
-                                            allowArchive = pageFilter == ExamFilter.GRADED_OR_PAST,
+                                            allowArchive = pageFilter == ExamFilter.GRADED_OR_PAST || isFinished,
                                             gradeEffectSentiment = if (hasGradeEffect) gradeEffectSentiment else null,
                                             gradeEffectTriggerKey = if (hasGradeEffect) gradeEffectCounter else 0L,
                                             onGradeEffectFinished = {

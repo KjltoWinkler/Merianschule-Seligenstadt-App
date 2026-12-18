@@ -61,7 +61,6 @@ fun SchoolWayScreen(
     val departures = SchoolWayRepository.liveDepartures
     var activeStopSheet by remember { mutableStateOf<StopSelectionTarget?>(null) }
     var showOverflowMenu by remember { mutableStateOf(false) }
-    var showBusLineDialog by remember { mutableStateOf(false) }
     var showBusTimeDialog by remember { mutableStateOf(false) }
 
     // Bei geöffnetem Dropdown-Menü schließt die Zurück-Geste dieses Menü
@@ -190,6 +189,63 @@ fun SchoolWayScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // --- GANZ OBEN: MEIN SCHULWEG AKTIVIEREN / DEAKTIVIEREN ---
+            val schoolWayEnabled = de.kjltowinkler.msapp.data.settings.SettingsRepository.settings.schoolWayEnabled
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBackground,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .handCursor()
+                    .clickable {
+                        de.kjltowinkler.msapp.data.settings.SettingsRepository.updateSchoolWayEnabled(!schoolWayEnabled)
+                    }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Mein Schulweg",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 16.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textPrimary
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (schoolWayEnabled) {
+                                "Aktiviert (Startseiten-Karte sichtbar)"
+                            } else {
+                                "Deaktiviert (Startseiten-Karte ausgeblendet)"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                color = textSecondary
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Switch(
+                        checked = schoolWayEnabled,
+                        onCheckedChange = { enabled ->
+                            de.kjltowinkler.msapp.data.settings.SettingsRepository.updateSchoolWayEnabled(enabled)
+                        },
+                        modifier = Modifier.handCursor()
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // --- LIVE-VORSCHAU: Nächster Bus, Losgehen & Aufstehen ---
@@ -236,18 +292,7 @@ fun SchoolWayScreen(
 
                     HorizontalDivider(thickness = 1.dp, color = dividerColor)
 
-                    // Item 3: Buslinie (z. B. OF-85, oder leer für alle)
-                    SchoolWayItemRow(
-                        title = "Bevorzugte Buslinie",
-                        subtitle = config.busLine.ifBlank { "Alle RMV-Linien anzeigen" },
-                        titleColor = textPrimary,
-                        subtitleColor = textSecondary,
-                        onClick = { showBusLineDialog = true }
-                    )
-
-                    HorizontalDivider(thickness = 1.dp, color = dividerColor)
-
-                    // Item 4: Bevorzugter Bus (Abfahrtszeit je Unterrichtsbeginn wählen)
+                    // Item 3: Bevorzugter Bus (Abfahrtszeit je Unterrichtsbeginn wählen)
                     val busSummary = if (config.preferredBusTimesByStart.isNotEmpty()) {
                         config.preferredBusTimesByStart.entries
                             .sortedBy { SchoolWayPlanner.parseMinutes(it.key) ?: Int.MAX_VALUE }
@@ -596,45 +641,6 @@ fun SchoolWayScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
         }
-    }
-
-    if (showBusLineDialog) {
-        var lineInput by remember(config.busLine) { mutableStateOf(config.busLine) }
-        AlertDialog(
-            onDismissRequest = { showBusLineDialog = false },
-            title = { Text("Buslinie festlegen") },
-            text = {
-                Column {
-                    Text(
-                        text = "Gib z. B. OF-85 ein oder lasse das Feld leer, um alle Busse an deiner Haltestelle anzuzeigen.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = lineInput,
-                        onValueChange = { lineInput = it },
-                        label = { Text("Linie (z. B. OF-85)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        SchoolWayRepository.updateBusLine(lineInput)
-                        showBusLineDialog = false
-                    }
-                ) {
-                    Text("Speichern")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBusLineDialog = false }) {
-                    Text("Abbrechen")
-                }
-            }
-        )
     }
 
     if (showBusTimeDialog) {

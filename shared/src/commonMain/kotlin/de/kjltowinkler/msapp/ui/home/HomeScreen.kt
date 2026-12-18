@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -82,6 +83,7 @@ fun HomeScreen(
     onNotificationsClicked: () -> Unit = {},
     onSettingsClicked: () -> Unit = {},
     onLogoutClicked: () -> Unit = {},
+    isAdmin: Boolean = false,
     useMaterialYou: Boolean = true,
     forceSkeleton: Boolean = false
 ) {
@@ -100,11 +102,20 @@ fun HomeScreen(
         if (maxWidth >= 840.dp) {
             de.kjltowinkler.msapp.ui.desktop.DesktopHomeScreen(
                 accountName = accountName,
+                accountEmail = accountEmail,
+                className = className,
+                schoolType = schoolType,
+                classTeacher = classTeacher,
+                studentId = studentId,
                 gradeAndSchool = "Klasse $className • $schoolType",
                 avatarType = avatarType,
                 avatarColorHex = avatarColorHex,
                 avatarUrl = avatarUrl,
-                onProfileClicked = handleProfileClick
+                onAvatarChanged = onAvatarChanged,
+                onAvatarUrlChanged = onAvatarUrlChanged,
+                onSettingsClicked = onSettingsClicked,
+                onLogoutClicked = onLogoutClicked,
+                isAdmin = isAdmin
             )
         } else {
             MobileHomeScreen(
@@ -114,6 +125,7 @@ fun HomeScreen(
                 avatarUrl = avatarUrl,
                 onProfileClicked = handleProfileClick,
                 onNotificationsClicked = onNotificationsClicked,
+                isAdmin = isAdmin,
                 useMaterialYou = useMaterialYou,
                 forceSkeleton = forceSkeleton
             )
@@ -156,9 +168,17 @@ fun MobileHomeScreen(
     avatarUrl: String? = null,
     onProfileClicked: () -> Unit = {},
     onNotificationsClicked: () -> Unit = {},
+    isAdmin: Boolean = false,
     useMaterialYou: Boolean = true,
     forceSkeleton: Boolean = false
 ) {
+    val effectiveIsAdmin = isAdmin ||
+        de.kjltowinkler.msapp.data.backend.BackendApiClient.currentUser?.role?.contains("ADMIN", ignoreCase = true) == true ||
+        accountName.equals("admin", ignoreCase = true) ||
+        accountName.equals("Administrator", ignoreCase = true)
+
+    val adminRailState = rememberWideNavigationRailState()
+    var activeAdminSection by remember { mutableStateOf<de.kjltowinkler.msapp.ui.desktop.AdminSection?>(null) }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var highlightedSubstitutionEntryId by remember { mutableStateOf<String?>(null) }
     var highlightedTaskId by remember { mutableStateOf<String?>(null) }
@@ -368,7 +388,7 @@ fun MobileHomeScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        val hasFullscreenOverlay = showNeuigkeitenScreen || selectedArticleItem != null || showFullscreenSchoolWayMap
+        val hasFullscreenOverlay = showNeuigkeitenScreen || selectedArticleItem != null || showFullscreenSchoolWayMap || (effectiveIsAdmin && activeAdminSection != null)
         val homeBackgroundScale by animateFloatAsState(
             targetValue = if (hasFullscreenOverlay) 0.95f else 1f,
             animationSpec = tween(280, easing = FastOutSlowInEasing),
@@ -418,7 +438,10 @@ fun MobileHomeScreen(
                             )
                         },
                         selected = isSelected,
-                        onClick = { selectedTab = index },
+                        onClick = {
+                            activeAdminSection = null
+                            selectedTab = index
+                        },
                         colors = ShortNavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             selectedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -441,17 +464,33 @@ fun MobileHomeScreen(
                     .fillMaxSize()
                     .padding(top = 4.dp)
             ) {
-                // Top SearchBar platzieren
-                Box(
+                // Top SearchBar platzieren (verkleinert mit Admin-Menü links, wenn Admin)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (effectiveIsAdmin) {
+                        IconButton(
+                            onClick = {
+                                scope.launch { adminRailState.expand() }
+                            },
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Menu,
+                                contentDescription = "Admin-Menü öffnen",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                     SearchBar(
                         state = searchBarState,
                         inputField = inputField,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.weight(1f),
                         colors = SearchBarDefaults.colors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         )
@@ -941,6 +980,14 @@ fun MobileHomeScreen(
         }
     }
 
+        if (effectiveIsAdmin) {
+            de.kjltowinkler.msapp.ui.desktop.AdminMobileModalNavigationRail(
+                railState = adminRailState,
+                selectedSection = activeAdminSection,
+                onSectionSelected = { activeAdminSection = it }
+            )
+        }
+
         if (showNewTaskBottomSheet) {
             de.kjltowinkler.msapp.ui.tasks.NewTaskBottomSheet(
                 initialIsStarred = isNewTaskStarred,
@@ -1065,6 +1112,44 @@ fun MobileHomeScreen(
                     modifier = Modifier.fillMaxSize(),
                     useMaterialYou = useMaterialYou
                 )
+            }
+        }
+
+        // Vollbild-Ansicht: Admin-Bereich aus der Navigation Rail
+        AnimatedVisibility(
+            visible = effectiveIsAdmin && activeAdminSection != null,
+            enter = slideInHorizontally(
+                initialOffsetX = { it },
+                animationSpec = tween(300, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(200)),
+            exit = slideOutHorizontally(
+                targetOffsetX = { it / 3 },
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + scaleOut(
+                targetScale = 0.90f,
+                animationSpec = tween(280, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(220))
+        ) {
+            val section = activeAdminSection
+            if (section != null) {
+                PredictiveBackContainer(
+                    enabled = true,
+                    onBack = { activeAdminSection = null },
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        de.kjltowinkler.msapp.ui.desktop.DesktopAdminPanelScreen(
+                            section = section,
+                            onBackToApp = { activeAdminSection = null },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .systemBarsPadding()
+                        )
+                    }
+                }
             }
         }
 

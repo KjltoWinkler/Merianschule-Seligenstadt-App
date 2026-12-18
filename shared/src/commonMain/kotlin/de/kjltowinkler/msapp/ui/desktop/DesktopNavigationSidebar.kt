@@ -56,6 +56,7 @@ fun DesktopNavigationSidebar(
     avatarColorHex: Long = 0xFF395A3CL,
     avatarUrl: String? = null,
     onProfileClicked: () -> Unit = {},
+    onCreateClicked: () -> Unit = {},
     modifier: Modifier = Modifier,
     substitutionBadgeCount: Int = 0,
     tasksBadgeCount: Int = 0,
@@ -94,38 +95,32 @@ fun DesktopNavigationSidebar(
 
     Column(
         modifier = modifier
-            .width(260.dp)
+            .width(256.dp)
             .fillMaxHeight()
-            .background(DesktopCardBackground) // #0B0B0D
-            .border(
-                width = 1.dp,
-                color = Color(0xFF1E2127),
-                shape = RoundedCornerShape(0.dp)
-            )
-            .padding(horizontal = 16.dp, vertical = 20.dp)
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = 12.dp, vertical = 16.dp)
     ) {
         // --- 1. SCHUL-BRANDING & LOGO ---
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .handCursor()
                 .clickable { onTabSelected(0) }
-                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(38.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(DesktopAccountChipBackground)
-                    .border(1.dp, DesktopAccentBlue.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Image(
                     painter = painterResource(Res.drawable.app_icon),
                     contentDescription = "Notes+ Logo",
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
 
@@ -136,47 +131,72 @@ fun DesktopNavigationSidebar(
                     text = "Notes+",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = de.kjltowinkler.msapp.theme.getGoogleSansFlexBrandFontFamily(),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = DesktopTextPrimary
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 )
                 Text(
-                    text = "Seligenstadt",
+                    text = "Merianschule",
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        color = DesktopTextSecondary.copy(alpha = 0.7f),
-                        letterSpacing = 0.3.sp
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        letterSpacing = 0.2.sp
                     )
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // Kategorie-Titel
-        Text(
-            text = "HAUPTMENÜ",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.2.sp,
-                color = DesktopInputPlaceholder
-            ),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
+        // --- GOOGLE WORKSPACE EXTENDED FAB ---
+        val fabInteraction = remember { MutableInteractionSource() }
+        val isFabHovered by fabInteraction.collectIsHoveredAsState()
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Surface(
+            onClick = onCreateClicked,
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shadowElevation = if (isFabHovered) 4.dp else 1.dp,
+            interactionSource = fabInteraction,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .height(54.dp)
+                .pointerHoverIcon(PointerIcon.Hand)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 16.dp, end = 22.dp)
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_add),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = if (selectedTab == 4) "Neue Klausur" else "Erstellen",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+            }
+        }
 
-        // --- 2. NAVIGATIONSEINTRÄGE ---
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // --- 2. NAVIGATIONSEINTRÄGE (GOOGLE PILL STYLE) ---
         navItems.forEachIndexed { index, item ->
             val isSelected = selectedTab == index
             val interactionSource = remember { MutableInteractionSource() }
             val isHovered by interactionSource.collectIsHoveredAsState()
 
             val targetBgColor = when {
-                isSelected -> DesktopAccountChipBackground.copy(alpha = 0.85f)
-                isHovered -> Color.White.copy(alpha = 0.06f)
+                isSelected -> MaterialTheme.colorScheme.secondaryContainer
+                isHovered -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                 else -> Color.Transparent
             }
             val animatedBgColor by animateColorAsState(
@@ -185,27 +205,19 @@ fun DesktopNavigationSidebar(
             )
 
             val contentColor = when {
-                isSelected -> DesktopAccentBlue
-                isHovered -> DesktopTextPrimary
-                else -> DesktopTextSecondary
+                isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
+                isHovered -> MaterialTheme.colorScheme.onSurface
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 3.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .padding(vertical = 2.dp)
+                    .height(44.dp)
+                    .clip(CircleShape)
                     .background(animatedBgColor)
-                    .then(
-                        if (isSelected) {
-                            Modifier.border(
-                                width = 1.dp,
-                                color = DesktopAccentBlue.copy(alpha = 0.4f),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                        } else Modifier
-                    )
                     .hoverable(interactionSource)
                     .pointerHoverIcon(PointerIcon.Hand)
                     .clickable(
@@ -213,13 +225,13 @@ fun DesktopNavigationSidebar(
                         indication = null,
                         onClick = { onTabSelected(index) }
                     )
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp)
             ) {
                 Icon(
                     painter = painterResource(if (isSelected) item.filledIcon else item.outlinedIcon),
                     contentDescription = item.title,
                     tint = contentColor,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
 
                 Spacer(modifier = Modifier.width(14.dp))
@@ -227,7 +239,7 @@ fun DesktopNavigationSidebar(
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = contentColor
                     ),
@@ -236,24 +248,15 @@ fun DesktopNavigationSidebar(
 
                 // Badge (z. B. Anzahl Vertretungen oder offene Aufgaben)
                 if (item.badgeCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (isSelected) DesktopAccentBlue else Color(0xFF1E2832)
-                            )
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = item.badgeCount.toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) DesktopOnAccentBlue else DesktopAccentBlue
-                            )
-                        )
-                    }
+                    Text(
+                        text = item.badgeCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = contentColor
+                        ),
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
                 }
             }
         }
@@ -265,7 +268,11 @@ fun DesktopNavigationSidebar(
         val isProfileHovered by profileInteractionSource.collectIsHoveredAsState()
 
         val profileBgColor by animateColorAsState(
-            targetValue = if (isProfileHovered) Color.White.copy(alpha = 0.06f) else Color(0xFF141519),
+            targetValue = if (isProfileHovered) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
             animationSpec = tween(durationMillis = 150)
         )
 
@@ -273,9 +280,8 @@ fun DesktopNavigationSidebar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(profileBgColor)
-                .border(1.dp, Color(0xFF22242C), RoundedCornerShape(14.dp))
                 .hoverable(profileInteractionSource)
                 .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(
@@ -289,7 +295,6 @@ fun DesktopNavigationSidebar(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, DesktopAccentBlue.copy(alpha = 0.5f), CircleShape)
             ) {
                 de.kjltowinkler.msapp.ui.account.AccountAvatar(
                     accountName = accountName,
@@ -310,7 +315,7 @@ fun DesktopNavigationSidebar(
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = DesktopTextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -318,8 +323,8 @@ fun DesktopNavigationSidebar(
                 Text(
                     text = gradeAndSchool,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 11.sp,
-                        color = DesktopTextSecondary.copy(alpha = 0.7f)
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -329,7 +334,7 @@ fun DesktopNavigationSidebar(
             Icon(
                 painter = painterResource(Res.drawable.ic_info),
                 contentDescription = "Konto Details",
-                tint = DesktopTextSecondary.copy(alpha = 0.6f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }

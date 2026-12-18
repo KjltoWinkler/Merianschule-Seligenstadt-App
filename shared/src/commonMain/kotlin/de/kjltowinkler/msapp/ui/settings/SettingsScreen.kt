@@ -155,10 +155,32 @@ fun SettingsScreen(
     val dividerHorizontal = MaterialTheme.colorScheme.background
     val dividerVertical = MaterialTheme.colorScheme.outlineVariant
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = screenBackground
-    ) { innerPadding ->
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        if (maxWidth >= 840.dp) {
+            DesktopSettingsLayout(
+                onBackClicked = onBackClicked,
+                accountName = accountName,
+                studentId = studentId,
+                onSchoolWayClicked = onSchoolWayClicked,
+                onPairSmartwatchClicked = onPairSmartwatchClicked,
+                isTwoFactorOn = isTwoFactorOn,
+                onNavigateTo2FaSetup = onNavigateTo2FaSetup,
+                onShowDisable2FaDialog = { showDisable2FaDialog = true },
+                onShowDisableSchoolWayDialog = { showDisableSchoolWayDialog = true },
+                onShowLogoutConfirmDialog = { showLogoutConfirmDialog = true },
+                onShowPickTimeDialog = { showPickTimeDialog = true },
+                onShowPickExamReminderDialog = { showPickExamReminderDialog = true },
+                onShowPermissionDialog = { showPermissionDialog = true },
+                onDarkThemeChanged = onDarkThemeChanged,
+                onMaterialYouChanged = onMaterialYouChanged,
+                onPredictiveBackChanged = onPredictiveBackChanged,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = screenBackground
+            ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -704,6 +726,8 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
         }
+            }
+        }
     }
 
     // Predictive Back Handler für offene Zeit-Dialoge
@@ -958,7 +982,7 @@ private fun CategoryHeader(
 }
 
 @Composable
-private fun SettingsItemRow(
+internal fun SettingsItemRow(
     title: String,
     subtitle: String,
     titleColor: Color,

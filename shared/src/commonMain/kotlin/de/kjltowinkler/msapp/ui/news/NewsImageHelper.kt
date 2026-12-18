@@ -53,6 +53,17 @@ fun NewsImageView(
                 contentScale = contentScale
             )
         }
+        imageUrl != null && imageUrl.startsWith("res:subject:", ignoreCase = true) -> {
+            val subjectName = imageUrl.substringAfter("res:subject:", "").trim()
+            val subjectRes = de.kjltowinkler.msapp.ui.components.subjectIllustrationDrawable(subjectName)
+                ?: Res.drawable.subject_bg_wpu
+            Image(
+                painter = painterResource(subjectRes),
+                contentDescription = contentDescription,
+                modifier = modifier,
+                contentScale = contentScale
+            )
+        }
         !imageUrl.isNullOrBlank() -> {
             val bitmap = rememberAvatarBitmap(imageUrl)
             if (bitmap != null) {
