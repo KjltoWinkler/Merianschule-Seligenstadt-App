@@ -1,18 +1,34 @@
-import UIKit
 import SwiftUI
-import Shared
-
-struct ComposeView: UIViewControllerRepresentable {
-    func makeUIViewController(context: Self.Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
-    }
-
-    func updateUIViewController(_ uiViewController: UIViewController, context: Self.Context) {}
-}
 
 struct ContentView: View {
     var body: some View {
-        ComposeView()
-            .ignoresSafeArea()
+        TabView {
+            SubstitutionsView()
+                .tabItem {
+                    Label("Vertretungen", systemImage: "arrow.triangle.swap")
+                }
+
+            TimetableView()
+                .tabItem {
+                    Label("Stundenplan", systemImage: "calendar")
+                }
+
+            TasksView()
+                .tabItem {
+                    Label("Aufgaben", systemImage: "checklist")
+                }
+
+            NewsView()
+                .tabItem {
+                    Label("Aktuelles", systemImage: "newspaper")
+                }
+
+            MoreView()
+                .tabItem {
+                    Label("Mehr", systemImage: "ellipsis.circle")
+                }
+        }
+        .tint(MerianTheme.accent)
+        .liquidGlassTabBarBehavior()
     }
 }

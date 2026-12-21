@@ -1,0 +1,78 @@
+name: Build iOS App (Simulator)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS Runner (macos-26 für Xcode 26 / Liquid Glass, macos-15 als Fallback)'
+        required: false
+        default: 'macos-15'
+        type: choice
+        options:
+          - macos-15
+          - macos-26
+  push:
+    branches: [ main ]
+    paths:
+      - 'iosApp/**'
+      - 'shared/src/iosMain/**'
+      - 'shared/src/commonMain/kotlin/de/kjltowinkler/msapp/data/**'
+      - '.github/workflows/ios-build.yml'
+
+jobs:
+  build-ios-simulator:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Show Xcode & Simulator info
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes | grep -i ios || true
+
+      - name: Build KMP Shared Framework (iOS Simulator arm64)
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 --no-daemon
+
+      - name: Build iOS App for Simulator (unsigned)
+        run: |
+          xcodebuild \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -arch arm64 \
+            -derivedDataPath build/ios-derived \
+            CODE_SIGNING_ALLOWED=NO \
+            OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=NO \
+            clean build
+
+      - name: Package Simulator .app as ZIP (for Appetize.io)
+        run: |
+          APP_PATH=$(find build/ios-derived/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "❌ Keine .app-Datei gefunden!"
+            exit 1
+          fi
+          echo "Gefundene App: $APP_PATH"
+          APP_DIR=$(dirname "$APP_PATH")
+          APP_NAME=$(basename "$APP_PATH")
+          (cd "$APP_DIR" && zip -r "$GITHUB_WORKSPACE/Merianschule-iOS-Simulator.zip" "$APP_NAME")
+          ls -lh "$GITHUB_WORKSPACE/Merianschule-iOS-Simulator.zip"
+
+      - name: Upload iOS Simulator Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Merianschule-iOS-Simulator
+          path: Merianschule-iOS-Simulator.zip
+          retention-days: 14
