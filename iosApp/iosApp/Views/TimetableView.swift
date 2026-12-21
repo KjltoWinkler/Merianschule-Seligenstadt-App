@@ -30,11 +30,7 @@ struct TimetableView: View {
                                             .foregroundStyle(isSelected ? .white : .primary)
                                             .padding(.horizontal, 18)
                                             .padding(.vertical, 9)
-                                            .background(
-                                                isSelected ? AnyShapeStyle(MerianTheme.accent) : AnyShapeStyle(Color.clear),
-                                                in: Capsule()
-                                            )
-                                            .liquidGlassCapsule()
+                                            .liquidGlassCapsule(tint: isSelected ? MerianTheme.accent : nil, isProminent: isSelected)
                                     }
                                     .buttonStyle(.plain)
                                 }

@@ -8,18 +8,37 @@ struct SubstitutionsView: View {
     @State private var searchText = ""
     @State private var selectedEntry: SubstitutionEntry?
     @State private var showOnlyMarked = false
+    @State private var selectedTypeFilter: String = "Alle"
+
+    private let typeFilters = ["Alle", "Entfall", "Vertretung", "Verlegung"]
 
     private var filteredEntries: [SubstitutionEntry] {
         entries.filter { entry in
             let matchesMarked = !showOnlyMarked || entry.isMarked
+            let matchesType = selectedTypeFilter == "Alle"
+                || entry.type.lowercased().contains(selectedTypeFilter.lowercased())
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let matchesSearch = query.isEmpty
                 || entry.subject.lowercased().contains(query)
                 || entry.className.lowercased().contains(query)
                 || entry.details.lowercased().contains(query)
                 || entry.type.lowercased().contains(query)
-            return matchesMarked && matchesSearch
+            return matchesMarked && matchesType && matchesSearch
         }
+    }
+
+    private var groupedEntries: [(title: String, items: [SubstitutionEntry])] {
+        var order: [String] = []
+        var dict: [String: [SubstitutionEntry]] = [:]
+        for entry in filteredEntries {
+            let key = entry.dayLabel.isEmpty ? entry.date : entry.dayLabel
+            if dict[key] == nil {
+                order.append(key)
+                dict[key] = []
+            }
+            dict[key]?.append(entry)
+        }
+        return order.map { (title: $0, items: dict[$0] ?? []) }
     }
 
     var body: some View {
@@ -28,7 +47,29 @@ struct SubstitutionsView: View {
                 MerianGlassBackground()
 
                 ScrollView {
-                    LazyVStack(spacing: 12) {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(typeFilters, id: \.self) { filter in
+                                    let isSelected = selectedTypeFilter == filter
+                                    Button {
+                                        withAnimation(.spring(duration: 0.25)) {
+                                            selectedTypeFilter = filter
+                                        }
+                                    } label: {
+                                        Text(filter)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(isSelected ? .white : .primary)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 7)
+                                            .liquidGlassCapsule(tint: isSelected ? MerianTheme.accent : nil, isProminent: isSelected)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+
                         if let errorMessage {
                             Text(errorMessage)
                                 .font(.footnote)
@@ -44,20 +85,31 @@ struct SubstitutionsView: View {
                                 systemImage: "checkmark.circle",
                                 description: Text("Für deine aktuelle Auswahl liegen keine Vertretungen vor.")
                             )
+                            .frame(maxWidth: .infinity)
                             .padding(.top, 40)
                         } else {
-                            ForEach(filteredEntries, id: \.id) { entry in
-                                Button {
-                                    selectedEntry = entry
-                                } label: {
-                                    SubstitutionGlassCard(entry: entry)
+                            ForEach(groupedEntries, id: \.title) { group in
+                                if !group.title.isEmpty {
+                                    Text(group.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.top, 6)
+                                        .padding(.leading, 4)
                                 }
-                                .buttonStyle(.plain)
+
+                                ForEach(group.items, id: \.id) { entry in
+                                    Button {
+                                        selectedEntry = entry
+                                    } label: {
+                                        SubstitutionGlassCard(entry: entry)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 6)
                     .padding(.bottom, 24)
                 }
                 .refreshable {

@@ -29,21 +29,21 @@ extension View {
     }
 
     @ViewBuilder
-    func liquidGlassCapsule(tint: Color? = nil) -> some View {
+    func liquidGlassCapsule(tint: Color? = nil, isProminent: Bool = false) -> some View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             if let tint {
-                self.glassEffect(.regular.tint(tint).interactive(), in: .capsule)
+                self.glassEffect(.regular.tint(isProminent ? tint : tint.opacity(0.35)).interactive(), in: .capsule)
             } else {
                 self.glassEffect(.regular.interactive(), in: .capsule)
             }
         } else {
             self
-                .background((tint ?? Color.primary).opacity(0.12), in: Capsule())
+                .background((tint ?? Color.primary).opacity(isProminent ? 0.92 : 0.12), in: Capsule())
         }
         #else
         self
-            .background((tint ?? Color.primary).opacity(0.12), in: Capsule())
+            .background((tint ?? Color.primary).opacity(isProminent ? 0.92 : 0.12), in: Capsule())
         #endif
     }
 
@@ -75,15 +75,20 @@ struct MerianGlassBackground: View {
                 endPoint: .bottomTrailing
             )
             Circle()
-                .fill(MerianTheme.accent.opacity(colorScheme == .dark ? 0.22 : 0.18))
-                .frame(width: 280, height: 280)
-                .blur(radius: 70)
-                .offset(x: -110, y: -260)
-            Circle()
-                .fill(Color.teal.opacity(colorScheme == .dark ? 0.16 : 0.12))
-                .frame(width: 260, height: 260)
+                .fill(MerianTheme.accent.opacity(colorScheme == .dark ? 0.34 : 0.28))
+                .frame(width: 300, height: 300)
                 .blur(radius: 75)
-                .offset(x: 130, y: 220)
+                .offset(x: -110, y: -250)
+            Circle()
+                .fill(Color.teal.opacity(colorScheme == .dark ? 0.24 : 0.20))
+                .frame(width: 280, height: 280)
+                .blur(radius: 80)
+                .offset(x: 130, y: 180)
+            Circle()
+                .fill(Color.mint.opacity(colorScheme == .dark ? 0.14 : 0.16))
+                .frame(width: 240, height: 240)
+                .blur(radius: 70)
+                .offset(x: -80, y: 310)
         }
         .ignoresSafeArea()
     }

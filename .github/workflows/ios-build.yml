@@ -6,11 +6,11 @@ on:
       runner:
         description: 'macOS Runner (macos-26 für Xcode 26 / Liquid Glass, macos-15 als Fallback)'
         required: false
-        default: 'macos-15'
+        default: 'macos-26'
         type: choice
         options:
-          - macos-15
           - macos-26
+          - macos-15
   push:
     branches: [ main ]
     paths:
@@ -21,7 +21,7 @@ on:
 
 jobs:
   build-ios-simulator:
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
 
     steps:
       - name: Checkout Repository
@@ -73,6 +73,13 @@ jobs:
       - name: Upload iOS Simulator Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Merianschule-iOS-Simulator
+          name: Merianschule-iOS-Appetize-Upload
           path: Merianschule-iOS-Simulator.zip
           retention-days: 14
+
+      - name: Build summary
+        run: |
+          echo "### iOS Simulator Build fertig" >> "$GITHUB_STEP_SUMMARY"
+          echo "1. Lade das Artifact **Merianschule-iOS-Appetize-Upload** herunter." >> "$GITHUB_STEP_SUMMARY"
+          echo "2. Entpacke es **einmal**, um die innere \`Merianschule-iOS-Simulator.zip\` zu erhalten." >> "$GITHUB_STEP_SUMMARY"
+          echo "3. Lade diese innere ZIP bei [Appetize.io](https://appetize.io) hoch (Platform: **iOS**, OS: **26**)." >> "$GITHUB_STEP_SUMMARY"
