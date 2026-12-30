@@ -236,11 +236,14 @@ fun DesktopUsernameScreen(
                         // 6. Pill-Button "Weiter"
                         Button(
                             onClick = {
-                                val username = textFieldState.text.toString().trim()
-                                if (username.isNotBlank()) {
-                                    onNextClicked(username)
-                                } else {
-                                    isError = true
+                                if (!isLoading) {
+                                    val username = textFieldState.text.toString().trim()
+                                    if (username.isNotBlank()) {
+                                        keyboardController?.hide()
+                                        onNextClicked(username)
+                                    } else {
+                                        isError = true
+                                    }
                                 }
                             },
                             enabled = !isLoading,

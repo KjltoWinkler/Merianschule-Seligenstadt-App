@@ -1,14 +1,5 @@
 package de.kjltowinkler.msapp.ui.exams
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,9 +68,6 @@ private fun SwipeableExamItem(
     exam: ExamItem,
     cardShape: Shape,
     allowArchive: Boolean = false,
-    gradeEffectSentiment: GradeSentiment? = null,
-    gradeEffectTriggerKey: Long = 0L,
-    onGradeEffectFinished: () -> Unit = {},
     onRequestDelete: (ExamItem) -> Unit,
     onRequestArchive: (ExamItem) -> Unit,
     onRequestUnarchive: (ExamItem) -> Unit,
@@ -101,7 +89,7 @@ private fun SwipeableExamItem(
         iconPainter = painterResource(Res.drawable.ic_archive),
         iconTint = Color(0xFF0A3818),
         contentDescription = "Archivieren",
-        animateOut = true,
+        animateOut = false,
         onAction = { onRequestArchive(exam) }
     )
     val unarchiveAction = de.kjltowinkler.msapp.ui.components.SwipeRevealAction(
@@ -109,7 +97,7 @@ private fun SwipeableExamItem(
         iconPainter = painterResource(Res.drawable.ic_unarchive),
         iconTint = Color(0xFF002438),
         contentDescription = "Aus Archiv entfernen",
-        animateOut = true,
+        animateOut = false,
         onAction = { onRequestUnarchive(exam) }
     )
 
@@ -133,18 +121,12 @@ private fun SwipeableExamItem(
             .padding(bottom = 3.dp),
         onDragActiveChange = onDragActiveChange
     ) {
-        ExamCardGradeEffect(
-            sentiment = gradeEffectSentiment,
-            triggerKey = gradeEffectTriggerKey,
-            onFinished = onGradeEffectFinished
-        ) {
-            ExamItemCard(
-                exam = exam,
-                shape = cardShape,
-                onClick = onItemClick,
-                onQuickGrade = onQuickGrade
-            )
-        }
+        ExamItemCard(
+            exam = exam,
+            shape = cardShape,
+            onClick = onItemClick,
+            onQuickGrade = onQuickGrade
+        )
     }
 }
 
@@ -183,21 +165,13 @@ fun ExamsScreen(
     var showCreateEditor by remember { mutableStateOf(false) }
     var gradeDialogExam by remember { mutableStateOf<ExamItem?>(null) }
     var deleteDialogExam by remember { mutableStateOf<ExamItem?>(null) }
-    var celebrationEvent by remember { mutableStateOf<ExamCelebrationEvent?>(null) }
-    var celebrationCounter by remember { mutableLongStateOf(1L) }
-    var gradeEffectExamId by remember { mutableStateOf<String?>(null) }
-    var gradeEffectSentiment by remember { mutableStateOf<GradeSentiment?>(null) }
-    var gradeEffectCounter by remember { mutableLongStateOf(0L) }
 
-    val triggerGradeEffect: (String, String) -> Unit = { examId, enteredGrade ->
-        gradeEffectExamId = examId
-        gradeEffectSentiment = evaluateGradeSentiment(enteredGrade)
-        gradeEffectCounter++
+    val switchToGradedTabIfNeeded: () -> Unit = {
         if (currentRealPage == options.indexOf(ExamFilter.ALL)) {
             val targetIdx = options.indexOf(ExamFilter.GRADED_OR_PAST)
             if (targetIdx >= 0) {
                 coroutineScope.launch {
-                    pagerState.animateScrollToPage(
+                    pagerState.scrollToPage(
                         InfinitePagerHelper.nearestVirtualTarget(
                             pagerState.currentPage,
                             targetIdx,
@@ -205,20 +179,6 @@ fun ExamsScreen(
                         )
                     )
                 }
-            }
-        }
-    }
-
-    LaunchedEffect(allExams.toList()) {
-        if (celebrationEvent == null) {
-            val todayIso = getTodayDate().toIsoString()
-            val survived = consumeNewlySurvivedExamEvent(
-                exams = allExams,
-                todayIso = todayIso,
-                eventId = celebrationCounter++
-            )
-            if (survived != null) {
-                celebrationEvent = survived
             }
         }
     }
@@ -232,7 +192,7 @@ fun ExamsScreen(
     // Scrollt die Tab-Leiste automatisch mit, wenn zwischen den Tabs geswiped wird
     LaunchedEffect(currentRealPage) {
         draggingItemIds.clear()
-        tabListState.animateScrollToItem(currentRealPage)
+        tabListState.scrollToItem(currentRealPage)
     }
 
     val onRefresh: () -> Unit = {
@@ -285,12 +245,6 @@ fun ExamsScreen(
                     Box(
                         modifier = Modifier
                             .wrapContentSize()
-                            .animateItem(
-                                placementSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
                     ) {
                         ToggleButton(
                             interactionSource = tabInteractionSource,
@@ -328,7 +282,7 @@ fun ExamsScreen(
                                     indication = null,
                                     onClick = {
                                         coroutineScope.launch {
-                                            pagerState.animateScrollToPage(
+                                            pagerState.scrollToPage(
                                                 InfinitePagerHelper.nearestVirtualTarget(
                                                     pagerState.currentPage,
                                                     index,
@@ -515,20 +469,11 @@ fun ExamsScreen(
                                     }
 
                                     key(exam.id) {
-                                        val hasGradeEffect = gradeEffectExamId == exam.id
                                         val isFinished = exam.grade.isNotBlank() || (exam.date.isNotBlank() && exam.date < todayIso)
                                         SwipeableExamItem(
                                             exam = exam,
                                             cardShape = cardShape,
                                             allowArchive = pageFilter == ExamFilter.GRADED_OR_PAST || isFinished,
-                                            gradeEffectSentiment = if (hasGradeEffect) gradeEffectSentiment else null,
-                                            gradeEffectTriggerKey = if (hasGradeEffect) gradeEffectCounter else 0L,
-                                            onGradeEffectFinished = {
-                                                if (gradeEffectExamId == exam.id) {
-                                                    gradeEffectExamId = null
-                                                    gradeEffectSentiment = null
-                                                }
-                                            },
                                             onDragActiveChange = { dragging ->
                                                 if (dragging) draggingItemIds[exam.id] = true else draggingItemIds.remove(exam.id)
                                             },
@@ -613,11 +558,6 @@ fun ExamsScreen(
                 modifier = Modifier.size(26.dp)
             )
         }
-
-        ExamCelebrationOverlay(
-            event = celebrationEvent,
-            onFinished = { celebrationEvent = null }
-        )
     }
 
     if (showCreateEditor) {
@@ -650,8 +590,8 @@ fun ExamsScreen(
                     snackbarHostState.showSnackbar("Klausurtermin gelöscht", duration = SnackbarDuration.Short)
                 }
             },
-            onGradeCommitted = { enteredGrade ->
-                triggerGradeEffect(currentExam.id, enteredGrade)
+            onGradeCommitted = { _ ->
+                switchToGradedTabIfNeeded()
             }
         )
     }
@@ -687,7 +627,7 @@ fun ExamsScreen(
                         ExamsRepository.updateGrade(target.id, trimmed)
                         gradeDialogExam = null
                         if (changed && trimmed.isNotBlank()) {
-                            triggerGradeEffect(target.id, trimmed)
+                            switchToGradedTabIfNeeded()
                         }
                     }
                 ) {
@@ -781,7 +721,7 @@ fun ExamsScreen(
                 val targetIndex = options.indexOf(selectedTab)
                 if (targetIndex >= 0) {
                     coroutineScope.launch {
-                        pagerState.animateScrollToPage(
+                        pagerState.scrollToPage(
                             InfinitePagerHelper.nearestVirtualTarget(
                                 pagerState.currentPage,
                                 targetIndex,

@@ -18,9 +18,6 @@ import de.kjltowinkler.msapp.ui.components.handCursor
 import merianschuleseligenstadtapp.shared.generated.resources.*
 import org.jetbrains.compose.resources.painterResource
 
-/**
- * Kompakte Dashboard-Karte für die nächste(n) Klausur(en) auf der Startseite.
- */
 @Composable
 fun ExamDashboardCard(
     onOpenExams: () -> Unit,

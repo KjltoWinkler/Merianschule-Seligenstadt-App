@@ -1,12 +1,38 @@
 package de.kjltowinkler.msapp
 
+import de.kjltowinkler.msapp.data.storage.PlatformStorage
 import de.kjltowinkler.msapp.data.substitution.SubstitutionRepository
 import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SharedLogicAndroidHostTest {
+
+    @Before
+    fun setupStorage() {
+        PlatformStorage.setInMemoryForTests(enabled = true, clearExisting = true)
+    }
+
+    @After
+    fun tearDownStorage() {
+        PlatformStorage.setInMemoryForTests(enabled = false, clearExisting = true)
+    }
+
+    @Test
+    fun testPlatformStorageInMemoryFallback() {
+        assertNull(PlatformStorage.getString("missing_key"))
+        PlatformStorage.setString("sample_key", "sample_value")
+        assertEquals("sample_value", PlatformStorage.getString("sample_key"))
+        PlatformStorage.remove("sample_key")
+        assertNull(PlatformStorage.getString("sample_key"))
+        PlatformStorage.setString("a", "1")
+        PlatformStorage.clear()
+        assertNull(PlatformStorage.getString("a"))
+    }
 
     @Test
     fun example() {

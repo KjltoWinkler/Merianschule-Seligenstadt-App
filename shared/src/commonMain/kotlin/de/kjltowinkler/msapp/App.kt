@@ -13,6 +13,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -225,6 +226,7 @@ fun App() {
         var isLoggingIn by remember { mutableStateOf(false) }
         var usernameError by remember { mutableStateOf<String?>(null) }
         var isCheckingUsername by remember { mutableStateOf(false) }
+        val usernameTextFieldState = rememberTextFieldState("")
         var oneTimePasswordError by remember { mutableStateOf<String?>(null) }
         var isCheckingOneTimePassword by remember { mutableStateOf(false) }
         var newPasswordError by remember { mutableStateOf<String?>(null) }
@@ -255,16 +257,18 @@ fun App() {
                 .background(MaterialTheme.colorScheme.background)
         ) {
             val isDesktop = getPlatform().name.startsWith("Desktop") || maxWidth >= 840.dp
-            val initialRoute = if (BackendApiClient.isLoggedIn) {
-                if (BackendApiClient.currentUser?.hasCustomPassword == false) {
-                    AppRoutes.NEW_PASSWORD
+            val initialRoute = remember {
+                if (BackendApiClient.isLoggedIn) {
+                    if (BackendApiClient.currentUser?.hasCustomPassword == false) {
+                        AppRoutes.NEW_PASSWORD
+                    } else {
+                        AppRoutes.HOME
+                    }
+                } else if (isDesktop) {
+                    AppRoutes.USERNAME
                 } else {
-                    AppRoutes.HOME
+                    AppRoutes.WELCOME
                 }
-            } else if (isDesktop) {
-                AppRoutes.USERNAME
-            } else {
-                AppRoutes.WELCOME
             }
 
             // Automatische Sitzungsüberprüfung beim Start & Update-Check
@@ -629,6 +633,7 @@ fun App() {
                 composable(AppRoutes.WELCOME) {
                     if (isDesktop) {
                         OnboardingUsernameScreen(
+                            textFieldState = usernameTextFieldState,
                             isLoading = isCheckingUsername,
                             errorMessage = usernameError,
                             onBackClicked = {
@@ -649,12 +654,15 @@ fun App() {
                 }
                 composable(AppRoutes.USERNAME) {
                     OnboardingUsernameScreen(
+                        textFieldState = usernameTextFieldState,
                         isLoading = isCheckingUsername,
                         errorMessage = usernameError,
                         onBackClicked = {
-                            usernameError = null
-                            if (!isDesktop) {
-                                navController.popBackStackIf(AppRoutes.USERNAME)
+                            if (!isCheckingUsername) {
+                                usernameError = null
+                                if (!isDesktop) {
+                                    navController.popBackStackIf(AppRoutes.USERNAME)
+                                }
                             }
                         },
                         onNextClicked = handleUsernameNext

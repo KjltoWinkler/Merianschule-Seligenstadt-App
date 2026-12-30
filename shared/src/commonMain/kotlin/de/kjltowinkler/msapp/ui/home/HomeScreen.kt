@@ -357,8 +357,6 @@ fun MobileHomeScreen(
     var showNewTaskBottomSheet by remember { mutableStateOf(false) }
     var showExamEditorBottomSheet by remember { mutableStateOf(false) }
     var examEditorTarget by remember { mutableStateOf<de.kjltowinkler.msapp.data.exam.ExamItem?>(null) }
-    var examCelebrationEvent by remember { mutableStateOf<de.kjltowinkler.msapp.ui.exams.ExamCelebrationEvent?>(null) }
-    var examCelebrationCounter by remember { mutableLongStateOf(1L) }
     var isNewTaskStarred by remember { mutableStateOf(false) }
     var newTaskTargetListId by remember { mutableStateOf("my_tasks") }
     var isNewTaskSchoolTask by remember { mutableStateOf(false) }
@@ -1025,12 +1023,6 @@ fun MobileHomeScreen(
                             snackbarHostState.currentSnackbarData?.dismiss()
                             snackbarHostState.showSnackbar("Klausurtermin gelöscht", duration = SnackbarDuration.Short)
                         }
-                    },
-                    onGradeCommitted = { enteredGrade ->
-                        examCelebrationEvent = de.kjltowinkler.msapp.ui.exams.buildGradeCelebrationEvent(
-                            enteredGrade,
-                            examCelebrationCounter++
-                        )
                     }
                 )
             } else {
@@ -1050,11 +1042,6 @@ fun MobileHomeScreen(
                 )
             }
         }
-
-        de.kjltowinkler.msapp.ui.exams.ExamCelebrationOverlay(
-            event = examCelebrationEvent,
-            onFinished = { examCelebrationEvent = null }
-        )
 
         if (showNewListScreen) {
             de.kjltowinkler.msapp.ui.tasks.NewListScreen(
