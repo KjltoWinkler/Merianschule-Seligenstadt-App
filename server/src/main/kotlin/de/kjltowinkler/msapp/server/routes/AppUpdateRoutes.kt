@@ -51,7 +51,7 @@ data class AdminAppUpdateStatusDto(
 
 object AppUpdateRepository {
     private val json = Json {
-        prettyPrint = true
+        prettyPrint = false
         ignoreUnknownKeys = true
         encodeDefaults = true
     }

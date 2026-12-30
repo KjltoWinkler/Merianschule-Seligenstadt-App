@@ -18,6 +18,23 @@ object ServerConfig {
 
     val dataDir: String = System.getProperty("DATA_DIR") ?: System.getenv("DATA_DIR") ?: "data"
     val dbPath: String = System.getProperty("DB_PATH") ?: System.getenv("DB_PATH") ?: "$dataDir/merianschule.db"
+
+    // Managed PostgreSQL Konfiguration (unterstützt JDBC-URL und postgres://-URI)
+    val databaseUrl: String = System.getProperty("DATABASE_URL")
+        ?: System.getenv("DATABASE_URL")
+        ?: System.getenv("JDBC_DATABASE_URL")
+        ?: "jdbc:postgresql://localhost:5432/msapp?sslmode=require"
+    val dbUser: String = System.getProperty("DB_USER") ?: System.getenv("DB_USER") ?: "msapp_app"
+    val dbPassword: String = System.getProperty("DB_PASSWORD") ?: System.getenv("DB_PASSWORD") ?: ""
+    val dbSslMode: String = System.getProperty("DB_SSL_MODE") ?: System.getenv("DB_SSL_MODE") ?: "require"
+    val dbPoolSize: Int = (System.getProperty("DB_POOL_SIZE") ?: System.getenv("DB_POOL_SIZE"))?.toIntOrNull()?.coerceIn(2, 100) ?: 15
+
+    // Optionale getrennte Migrations-Rolle für Flyway (damit msapp_app ohne SUPERUSER/BYPASSRLS läuft)
+    val dbMigrationUrl: String = System.getProperty("DB_MIGRATION_URL") ?: System.getenv("DB_MIGRATION_URL") ?: databaseUrl
+    val dbMigrationUser: String = System.getProperty("DB_MIGRATION_USER") ?: System.getenv("DB_MIGRATION_USER") ?: dbUser
+    val dbMigrationPassword: String = System.getProperty("DB_MIGRATION_PASSWORD") ?: System.getenv("DB_MIGRATION_PASSWORD") ?: dbPassword
+    val dbRunMigrationsOnStartup: Boolean = (System.getProperty("DB_AUTO_MIGRATE") ?: System.getenv("DB_AUTO_MIGRATE") ?: "true").toBoolean()
+
     val avatarsDir: String get() = "$dataDir/avatars"
     val newsImagesDir: String get() = "$dataDir/news_images"
 

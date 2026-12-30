@@ -31,24 +31,24 @@ object GeminiTimetableService {
         isLenient = true
     }
 
-    suspend fun getApiKey(): String? = DatabaseFactory.query { conn ->
+    suspend fun getApiKey(): String? = DatabaseFactory.read { conn ->
         val sql = "SELECT value FROM server_metadata WHERE key = 'gemini_api_key';"
         conn.createStatement().use { stmt ->
             stmt.executeQuery(sql).use { rs ->
                 if (rs.next()) {
                     val v = rs.getString("value")
-                    if (!v.isNullOrBlank()) return@query v
+                    if (!v.isNullOrBlank()) return@read v
                 }
             }
         }
         ServerConfig.geminiApiKey?.takeIf { it.isNotBlank() }
     }
 
-    suspend fun saveApiKey(apiKey: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun saveApiKey(apiKey: String): Boolean = DatabaseFactory.write { conn ->
         val sql = """
             INSERT INTO server_metadata (key, value, updated_at) 
             VALUES ('gemini_api_key', ?, ?) 
-            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+            ON CONFLICT (school_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
         """.trimIndent()
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, apiKey.trim())

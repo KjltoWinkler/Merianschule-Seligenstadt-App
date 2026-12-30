@@ -5,10 +5,22 @@ import de.kjltowinkler.msapp.data.exam.SchoolExamItem
 import de.kjltowinkler.msapp.data.exam.SyncExamsResponse
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
 import de.kjltowinkler.msapp.server.database.DatabaseFactory
+import de.kjltowinkler.msapp.server.database.currentSchoolId
 import de.kjltowinkler.msapp.server.security.DataEncryptionService
 import java.sql.ResultSet
+import java.util.concurrent.ConcurrentHashMap
 
 object ExamServerRepository {
+
+    private const val CACHE_TTL_MS = 5 * 60 * 1000L // 5 Minuten TTL zusätzlich zur Event-Invalidierung
+    private class CacheEntry(val items: List<SchoolExamItem>, val loadedAt: Long)
+
+    // Pro-Schule In-Memory-Cache für Klassenarbeiten
+    private val schoolExamsCache = ConcurrentHashMap<String, CacheEntry>()
+
+    fun invalidateCache(schoolId: String? = null) {
+        if (schoolId == null) schoolExamsCache.clear() else schoolExamsCache.remove(schoolId)
+    }
 
     private fun mapExam(rs: ResultSet): ExamItem = ExamItem(
         id = rs.getString("id"),
@@ -19,12 +31,12 @@ object ExamServerRepository {
         time = rs.getString("time") ?: "",
         room = DataEncryptionService.decrypt(rs.getString("room") ?: ""),
         grade = DataEncryptionService.decrypt(rs.getString("grade") ?: ""),
-        isClassExam = rs.getInt("is_class_exam") == 1,
+        isClassExam = rs.getBoolean("is_class_exam"),
         targetClass = rs.getString("target_class") ?: "",
         creatorName = rs.getString("creator_name") ?: "",
         reminderDaysBefore = rs.getInt("reminder_days_before"),
-        isStarred = rs.getInt("is_starred") == 1,
-        isArchived = runCatching { rs.getInt("is_archived") == 1 }.getOrDefault(false),
+        isStarred = rs.getBoolean("is_starred"),
+        isArchived = runCatching { rs.getBoolean("is_archived") }.getOrDefault(false),
         updatedAt = rs.getLong("updated_at")
     )
 
@@ -43,7 +55,7 @@ object ExamServerRepository {
         updatedAt = rs.getLong("updated_at")
     )
 
-    private suspend fun getUserClass(userId: String): String = DatabaseFactory.query { conn ->
+    private suspend fun getUserClass(userId: String): String = DatabaseFactory.read { conn ->
         conn.prepareStatement("SELECT class_name FROM users WHERE id = ?").use { stmt ->
             stmt.setString(1, userId)
             stmt.executeQuery().use { rs ->
@@ -52,50 +64,42 @@ object ExamServerRepository {
         }
     }
 
-    suspend fun getSchoolExamsForClass(className: String): List<SchoolExamItem> = DatabaseFactory.query { conn ->
-        val trimmed = className.trim()
-        val queryClass = trimmed.lowercase()
+    suspend fun getSchoolExamsForClass(className: String): List<SchoolExamItem> {
+        val queryClass = className.trim().lowercase()
         val altClass = when {
             queryClass.startsWith("0") && queryClass.length > 1 && queryClass[1].isDigit() -> queryClass.substring(1)
             queryClass.isNotEmpty() && queryClass[0].isDigit() -> "0$queryClass"
             else -> queryClass
         }
-
-        val sql = """
-            SELECT * FROM school_exams
-            WHERE lower(target_class) = 'all'
-               OR lower(target_class) = 'alle'
-               OR lower(target_class) = ?
-               OR lower(target_class) = ?
-            ORDER BY date ASC, updated_at DESC;
-        """.trimIndent()
-
-        conn.prepareStatement(sql).use { stmt ->
-            stmt.setString(1, queryClass)
-            stmt.setString(2, altClass)
-            stmt.executeQuery().use { rs ->
-                val list = mutableListOf<SchoolExamItem>()
-                while (rs.next()) {
-                    list.add(mapSchoolExam(rs))
-                }
-                list
-            }
+        return getAllSchoolExams().filter { exam ->
+            val target = exam.targetClass.trim().lowercase()
+            target == "all" || target == "alle" || target == queryClass || target == altClass
         }
     }
 
-    suspend fun getAllSchoolExams(): List<SchoolExamItem> = DatabaseFactory.query { conn ->
-        conn.prepareStatement("SELECT * FROM school_exams ORDER BY date ASC, updated_at DESC;").use { stmt ->
-            stmt.executeQuery().use { rs ->
-                val list = mutableListOf<SchoolExamItem>()
-                while (rs.next()) {
-                    list.add(mapSchoolExam(rs))
+    suspend fun getAllSchoolExams(): List<SchoolExamItem> {
+        val schoolId = currentSchoolId()
+        val now = System.currentTimeMillis()
+        schoolExamsCache[schoolId]?.takeIf { now - it.loadedAt < CACHE_TTL_MS }?.let { return it.items }
+
+        val loaded = DatabaseFactory.read(schoolId) { conn ->
+            conn.prepareStatement("SELECT * FROM school_exams ORDER BY date ASC, updated_at DESC;").use { stmt ->
+                stmt.executeQuery().use { rs ->
+                    val list = mutableListOf<SchoolExamItem>()
+                    while (rs.next()) {
+                        list.add(mapSchoolExam(rs))
+                    }
+                    list
                 }
-                list
             }
         }
+        schoolExamsCache[schoolId] = CacheEntry(loaded, now)
+        return loaded
     }
 
-    suspend fun upsertSchoolExam(exam: SchoolExamItem): SchoolExamItem = DatabaseFactory.query { conn ->
+    suspend fun upsertSchoolExam(exam: SchoolExamItem): SchoolExamItem {
+        val schoolId = currentSchoolId()
+        val saved = DatabaseFactory.write(schoolId) { conn ->
         val now = if (exam.updatedAt > 0L) exam.updatedAt else System.currentTimeMillis()
         val examId = exam.id.ifBlank { "school_exam_${System.currentTimeMillis()}" }
         val resolvedSubject = TimetableRepository.resolveSubjectName(exam.subject)
@@ -106,7 +110,7 @@ object ExamServerRepository {
             INSERT INTO school_exams (
                 id, subject, title, description, date, time, room, target_class, target_course_id, target_course_name, creator_name, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
+            ON CONFLICT (school_id, id) DO UPDATE SET
                 subject = excluded.subject,
                 title = excluded.title,
                 description = excluded.description,
@@ -148,7 +152,7 @@ object ExamServerRepository {
                 target_class = ?,
                 creator_name = ?,
                 updated_at = ?
-            WHERE id = ? AND is_class_exam = 1;
+            WHERE id = ? AND is_class_exam = TRUE;
         """.trimIndent()
 
         conn.prepareStatement(updateExistingSql).use { stmt ->
@@ -172,17 +176,25 @@ object ExamServerRepository {
             creatorName = creatorName,
             updatedAt = now
         )
+        }
+        invalidateCache(schoolId)
+        return saved
     }
 
-    suspend fun deleteSchoolExam(examId: String): Boolean = DatabaseFactory.query { conn ->
-        conn.prepareStatement("DELETE FROM exams WHERE id = ? AND is_class_exam = 1;").use { stmt ->
-            stmt.setString(1, examId)
-            stmt.executeUpdate()
+    suspend fun deleteSchoolExam(examId: String): Boolean {
+        val schoolId = currentSchoolId()
+        val deleted = DatabaseFactory.write(schoolId) { conn ->
+            conn.prepareStatement("DELETE FROM exams WHERE id = ? AND is_class_exam = TRUE;").use { stmt ->
+                stmt.setString(1, examId)
+                stmt.executeUpdate()
+            }
+            conn.prepareStatement("DELETE FROM school_exams WHERE id = ?;").use { stmt ->
+                stmt.setString(1, examId)
+                stmt.executeUpdate() > 0
+            }
         }
-        conn.prepareStatement("DELETE FROM school_exams WHERE id = ?;").use { stmt ->
-            stmt.setString(1, examId)
-            stmt.executeUpdate() > 0
-        }
+        if (deleted) invalidateCache(schoolId)
+        return deleted
     }
 
     private suspend fun ensureSchoolExamsMaterialized(userId: String) {
@@ -190,16 +202,31 @@ object ExamServerRepository {
         val schoolExams = getSchoolExamsForClass(userClass)
         if (schoolExams.isEmpty()) return
 
-        DatabaseFactory.query { conn ->
+        // Zuerst per WAL-Reader prüfen, ob überhaupt Klassenarbeiten nachzutragen sind
+        val existingIds = DatabaseFactory.read { conn ->
+            val ids = mutableSetOf<String>()
+            conn.prepareStatement("SELECT id FROM exams WHERE user_id = ? AND is_class_exam = TRUE;").use { stmt ->
+                stmt.setString(1, userId)
+                stmt.executeQuery().use { rs ->
+                    while (rs.next()) ids.add(rs.getString("id"))
+                }
+            }
+            ids
+        }
+        val missing = schoolExams.filter { it.id !in existingIds }
+        if (missing.isEmpty()) return
+
+        DatabaseFactory.write { conn ->
             val insertSql = """
-                INSERT OR IGNORE INTO exams (
+                INSERT INTO exams (
                     id, user_id, subject, title, description, date, time, room,
                     grade, is_class_exam, target_class, creator_name, reminder_days_before, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 1, ?, ?, 3, ?);
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', TRUE, ?, ?, 3, ?)
+                ON CONFLICT (school_id, id, user_id) DO NOTHING;
             """.trimIndent()
 
             conn.prepareStatement(insertSql).use { stmt ->
-                for (se in schoolExams) {
+                for (se in missing) {
                     stmt.setString(1, se.id)
                     stmt.setString(2, userId)
                     stmt.setString(3, DataEncryptionService.encrypt(se.subject))
@@ -211,29 +238,32 @@ object ExamServerRepository {
                     stmt.setString(9, se.targetClass)
                     stmt.setString(10, se.creatorName)
                     stmt.setLong(11, se.updatedAt)
-                    stmt.executeUpdate()
+                    stmt.addBatch()
                 }
+                stmt.executeBatch()
+            }
+        }
+    }
+
+    private suspend fun fetchExamsReadOnly(userId: String): List<ExamItem> = DatabaseFactory.read { conn ->
+        conn.prepareStatement("SELECT * FROM exams WHERE user_id = ? ORDER BY date ASC, updated_at DESC;").use { stmt ->
+            stmt.setString(1, userId)
+            stmt.executeQuery().use { rs ->
+                val list = mutableListOf<ExamItem>()
+                while (rs.next()) {
+                    list.add(mapExam(rs))
+                }
+                list
             }
         }
     }
 
     suspend fun getExams(userId: String): List<ExamItem> {
         ensureSchoolExamsMaterialized(userId)
-        return DatabaseFactory.query { conn ->
-            conn.prepareStatement("SELECT * FROM exams WHERE user_id = ? ORDER BY date ASC, updated_at DESC;").use { stmt ->
-                stmt.setString(1, userId)
-                stmt.executeQuery().use { rs ->
-                    val list = mutableListOf<ExamItem>()
-                    while (rs.next()) {
-                        list.add(mapExam(rs))
-                    }
-                    list
-                }
-            }
-        }
+        return fetchExamsReadOnly(userId)
     }
 
-    suspend fun upsertExam(userId: String, exam: ExamItem): ExamItem = DatabaseFactory.query { conn ->
+    suspend fun upsertExam(userId: String, exam: ExamItem): ExamItem = DatabaseFactory.write { conn ->
         val now = if (exam.updatedAt > 0L) exam.updatedAt else System.currentTimeMillis()
         val resolvedSubject = TimetableRepository.resolveSubjectName(exam.subject)
 
@@ -242,7 +272,7 @@ object ExamServerRepository {
                 id, user_id, subject, title, description, date, time, room,
                 grade, is_class_exam, target_class, creator_name, reminder_days_before, is_starred, is_archived, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id, user_id) DO UPDATE SET
+            ON CONFLICT (school_id, id, user_id) DO UPDATE SET
                 subject = excluded.subject,
                 title = excluded.title,
                 description = excluded.description,
@@ -269,12 +299,12 @@ object ExamServerRepository {
             stmt.setString(7, exam.time)
             stmt.setString(8, DataEncryptionService.encrypt(exam.room))
             stmt.setString(9, DataEncryptionService.encrypt(exam.grade))
-            stmt.setInt(10, if (exam.isClassExam) 1 else 0)
+            stmt.setBoolean(10, exam.isClassExam)
             stmt.setString(11, exam.targetClass)
             stmt.setString(12, exam.creatorName)
             stmt.setInt(13, exam.reminderDaysBefore)
-            stmt.setInt(14, if (exam.isStarred) 1 else 0)
-            stmt.setInt(15, if (exam.isArchived) 1 else 0)
+            stmt.setBoolean(14, exam.isStarred)
+            stmt.setBoolean(15, exam.isArchived)
             stmt.setLong(16, now)
             stmt.executeUpdate()
         }
@@ -282,7 +312,7 @@ object ExamServerRepository {
         exam.copy(subject = resolvedSubject, updatedAt = now)
     }
 
-    suspend fun deleteExam(userId: String, examId: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun deleteExam(userId: String, examId: String): Boolean = DatabaseFactory.write { conn ->
         conn.prepareStatement("DELETE FROM exams WHERE id = ? AND user_id = ?;").use { stmt ->
             stmt.setString(1, examId)
             stmt.setString(2, userId)
@@ -298,90 +328,85 @@ object ExamServerRepository {
         val now = System.currentTimeMillis()
         ensureSchoolExamsMaterialized(userId)
 
-        DatabaseFactory.query { conn ->
-            conn.autoCommit = false
-            try {
-                if (deletedExamIds.isNotEmpty()) {
-                    conn.prepareStatement("DELETE FROM exams WHERE id = ? AND user_id = ?;").use { stmt ->
-                        for (delId in deletedExamIds) {
-                            stmt.setString(1, delId)
-                            stmt.setString(2, userId)
-                            stmt.executeUpdate()
-                        }
+        DatabaseFactory.write { conn ->
+            if (deletedExamIds.isNotEmpty()) {
+                conn.prepareStatement("DELETE FROM exams WHERE id = ? AND user_id = ?;").use { stmt ->
+                    for (delId in deletedExamIds) {
+                        stmt.setString(1, delId)
+                        stmt.setString(2, userId)
+                        stmt.addBatch()
+                    }
+                    stmt.executeBatch()
+                }
+            }
+
+            // Aktuelle Server-Einträge laden für Last-Write-Wins Merge
+            val existingMap = mutableMapOf<String, Long>()
+            conn.prepareStatement("SELECT id, updated_at FROM exams WHERE user_id = ?;").use { stmt ->
+                stmt.setString(1, userId)
+                stmt.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        existingMap[rs.getString("id")] = rs.getLong("updated_at")
                     }
                 }
+            }
 
-                // Aktuelle Server-Einträge laden für Last-Write-Wins Merge
-                val existingMap = mutableMapOf<String, Long>()
-                conn.prepareStatement("SELECT id, updated_at FROM exams WHERE user_id = ?;").use { stmt ->
-                    stmt.setString(1, userId)
-                    stmt.executeQuery().use { rs ->
-                        while (rs.next()) {
-                            existingMap[rs.getString("id")] = rs.getLong("updated_at")
-                        }
+            val deletedSet = deletedExamIds.toSet()
+            val upsertSql = """
+                INSERT INTO exams (
+                    id, user_id, subject, title, description, date, time, room,
+                    grade, is_class_exam, target_class, creator_name, reminder_days_before, is_starred, is_archived, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (school_id, id, user_id) DO UPDATE SET
+                    subject = excluded.subject,
+                    title = excluded.title,
+                    description = excluded.description,
+                    date = excluded.date,
+                    time = excluded.time,
+                    room = excluded.room,
+                    grade = excluded.grade,
+                    is_class_exam = excluded.is_class_exam,
+                    target_class = excluded.target_class,
+                    creator_name = excluded.creator_name,
+                    reminder_days_before = excluded.reminder_days_before,
+                    is_starred = excluded.is_starred,
+                    is_archived = excluded.is_archived,
+                    updated_at = excluded.updated_at;
+            """.trimIndent()
+
+            conn.prepareStatement(upsertSql).use { stmt ->
+                var hasBatch = false
+                for (exam in clientExams) {
+                    if (exam.id in deletedSet) continue
+                    val serverUpdatedAt = existingMap[exam.id] ?: -1L
+                    val clientUpdatedAt = if (exam.updatedAt > 0L) exam.updatedAt else now
+                    if (clientUpdatedAt >= serverUpdatedAt) {
+                        val resolvedSubject = TimetableRepository.resolveSubjectName(exam.subject)
+                        stmt.setString(1, exam.id)
+                        stmt.setString(2, userId)
+                        stmt.setString(3, DataEncryptionService.encrypt(resolvedSubject))
+                        stmt.setString(4, DataEncryptionService.encrypt(exam.title))
+                        stmt.setString(5, DataEncryptionService.encrypt(exam.description))
+                        stmt.setString(6, exam.date)
+                        stmt.setString(7, exam.time)
+                        stmt.setString(8, DataEncryptionService.encrypt(exam.room))
+                        stmt.setString(9, DataEncryptionService.encrypt(exam.grade))
+                        stmt.setInt(10, if (exam.isClassExam) 1 else 0)
+                        stmt.setString(11, exam.targetClass)
+                        stmt.setString(12, exam.creatorName)
+                        stmt.setInt(13, exam.reminderDaysBefore)
+                        stmt.setInt(14, if (exam.isStarred) 1 else 0)
+                        stmt.setInt(15, if (exam.isArchived) 1 else 0)
+                        stmt.setLong(16, clientUpdatedAt)
+                        stmt.addBatch()
+                        hasBatch = true
                     }
                 }
-
-                val upsertSql = """
-                    INSERT INTO exams (
-                        id, user_id, subject, title, description, date, time, room,
-                        grade, is_class_exam, target_class, creator_name, reminder_days_before, is_starred, is_archived, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id, user_id) DO UPDATE SET
-                        subject = excluded.subject,
-                        title = excluded.title,
-                        description = excluded.description,
-                        date = excluded.date,
-                        time = excluded.time,
-                        room = excluded.room,
-                        grade = excluded.grade,
-                        is_class_exam = excluded.is_class_exam,
-                        target_class = excluded.target_class,
-                        creator_name = excluded.creator_name,
-                        reminder_days_before = excluded.reminder_days_before,
-                        is_starred = excluded.is_starred,
-                        is_archived = excluded.is_archived,
-                        updated_at = excluded.updated_at;
-                """.trimIndent()
-
-                conn.prepareStatement(upsertSql).use { stmt ->
-                    for (exam in clientExams) {
-                        if (deletedExamIds.contains(exam.id)) continue
-                        val serverUpdatedAt = existingMap[exam.id] ?: -1L
-                        val clientUpdatedAt = if (exam.updatedAt > 0L) exam.updatedAt else now
-                        if (clientUpdatedAt >= serverUpdatedAt) {
-                            val resolvedSubject = TimetableRepository.resolveSubjectName(exam.subject)
-                            stmt.setString(1, exam.id)
-                            stmt.setString(2, userId)
-                            stmt.setString(3, DataEncryptionService.encrypt(resolvedSubject))
-                            stmt.setString(4, DataEncryptionService.encrypt(exam.title))
-                            stmt.setString(5, DataEncryptionService.encrypt(exam.description))
-                            stmt.setString(6, exam.date)
-                            stmt.setString(7, exam.time)
-                            stmt.setString(8, DataEncryptionService.encrypt(exam.room))
-                            stmt.setString(9, DataEncryptionService.encrypt(exam.grade))
-                            stmt.setInt(10, if (exam.isClassExam) 1 else 0)
-                            stmt.setString(11, exam.targetClass)
-                            stmt.setString(12, exam.creatorName)
-                            stmt.setInt(13, exam.reminderDaysBefore)
-                            stmt.setInt(14, if (exam.isStarred) 1 else 0)
-                            stmt.setInt(15, if (exam.isArchived) 1 else 0)
-                            stmt.setLong(16, clientUpdatedAt)
-                            stmt.executeUpdate()
-                        }
-                    }
-                }
-
-                conn.commit()
-            } catch (e: Exception) {
-                conn.rollback()
-                throw e
-            } finally {
-                conn.autoCommit = true
+                if (hasBatch) stmt.executeBatch()
             }
         }
 
-        val merged = getExams(userId)
+        val merged = fetchExamsReadOnly(userId)
         return SyncExamsResponse(exams = merged, serverTime = now)
     }
 }

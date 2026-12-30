@@ -20,8 +20,12 @@ dependencies {
     implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.server.compression)
     implementation(libs.logback.classic)
-    implementation(libs.sqlite.jdbc)
+    implementation(libs.postgresql)
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.postgresql)
+    implementation(libs.sqlite.jdbc) // Für das SQLite-zu-PostgreSQL Migrations-CLI
     implementation(libs.hikaricp)
 
     testImplementation(libs.kotlin.test)

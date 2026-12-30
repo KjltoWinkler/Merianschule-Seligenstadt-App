@@ -8,15 +8,40 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 object TaskWebSocketManager {
+    private const val SEND_TIMEOUT_MS = 5_000L
+    private const val MAX_SESSIONS_PER_USER = 20
+
     // Maps schoolId -> (userId -> set of active sessions)
     private val schoolUserSessions =
         ConcurrentHashMap<String, ConcurrentHashMap<String, CopyOnWriteArraySet<DefaultWebSocketSession>>>()
 
-    fun register(userId: String, session: DefaultWebSocketSession, schoolId: String = SchoolManager.DEFAULT_SCHOOL_ID) {
+    private fun escapeJson(value: String): String = buildString(value.length + 4) {
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
+
+    private fun nullableJsonString(value: String?): String =
+        if (value != null) "\"${escapeJson(value)}\"" else "null"
+
+    fun register(userId: String, session: DefaultWebSocketSession, schoolId: String = SchoolManager.DEFAULT_SCHOOL_ID): Boolean {
         val userMap = schoolUserSessions.computeIfAbsent(schoolId) { ConcurrentHashMap() }
-        userMap.computeIfAbsent(userId) { CopyOnWriteArraySet() }.add(session)
+        val sessions = userMap.computeIfAbsent(userId) { CopyOnWriteArraySet() }
+        if (sessions.size >= MAX_SESSIONS_PER_USER) {
+            return false
+        }
+        sessions.add(session)
+        return true
     }
 
     fun unregister(userId: String, session: DefaultWebSocketSession, schoolId: String = SchoolManager.DEFAULT_SCHOOL_ID) {
@@ -24,7 +49,29 @@ object TaskWebSocketManager {
         val sessions = userMap[userId] ?: return
         sessions.remove(session)
         if (sessions.isEmpty()) {
-            userMap.remove(userId)
+            userMap.remove(userId, sessions)
+        }
+        if (userMap.isEmpty()) {
+            schoolUserSessions.remove(schoolId, userMap)
+        }
+    }
+
+    private suspend fun sendSafe(
+        schoolId: String,
+        userId: String,
+        session: DefaultWebSocketSession,
+        message: String
+    ) {
+        val sent = try {
+            withTimeoutOrNull(SEND_TIMEOUT_MS) {
+                session.send(Frame.Text(message))
+                true
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
+        if (!sent) {
+            unregister(userId, session, schoolId)
         }
     }
 
@@ -35,17 +82,10 @@ object TaskWebSocketManager {
     ) {
         val schoolId = currentSchoolId()
         val sessions = schoolUserSessions[schoolId]?.get(userId) ?: return
-        val originJson = if (originInstanceId != null) "\"$originInstanceId\"" else "null"
-        val message = """{"event":"tasks_updated","reason":"$reason","origin":$originJson,"timestamp":${System.currentTimeMillis()}}"""
+        val message = """{"event":"tasks_updated","reason":"${escapeJson(reason)}","origin":${nullableJsonString(originInstanceId)},"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
             for (session in sessions) {
-                launch {
-                    try {
-                        session.send(Frame.Text(message))
-                    } catch (_: Exception) {
-                        // Ignore dead sessions; will be cleaned up on close
-                    }
-                }
+                launch { sendSafe(schoolId, userId, session, message) }
             }
         }
     }
@@ -53,17 +93,11 @@ object TaskWebSocketManager {
     suspend fun broadcastTaskUpdate(reason: String = "tasks_updated") {
         val schoolId = currentSchoolId()
         val userMap = schoolUserSessions[schoolId] ?: return
-        val message = """{"event":"tasks_updated","reason":"$reason","origin":null,"timestamp":${System.currentTimeMillis()}}"""
+        val message = """{"event":"tasks_updated","reason":"${escapeJson(reason)}","origin":null,"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
-            for ((_, sessions) in userMap) {
+            for ((userId, sessions) in userMap) {
                 for (session in sessions) {
-                    launch {
-                        try {
-                            session.send(Frame.Text(message))
-                        } catch (_: Exception) {
-                            // Ignore dead sessions
-                        }
-                    }
+                    launch { sendSafe(schoolId, userId, session, message) }
                 }
             }
         }
@@ -72,17 +106,11 @@ object TaskWebSocketManager {
     suspend fun broadcastSubstitutionUpdate(reason: String = "substitutions_updated", count: Int = 0) {
         val schoolId = currentSchoolId()
         val userMap = schoolUserSessions[schoolId] ?: return
-        val message = """{"event":"substitutions_updated","reason":"$reason","count":$count,"timestamp":${System.currentTimeMillis()}}"""
+        val message = """{"event":"substitutions_updated","reason":"${escapeJson(reason)}","count":$count,"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
-            for ((_, sessions) in userMap) {
+            for ((userId, sessions) in userMap) {
                 for (session in sessions) {
-                    launch {
-                        try {
-                            session.send(Frame.Text(message))
-                        } catch (_: Exception) {
-                            // Ignore dead sessions
-                        }
-                    }
+                    launch { sendSafe(schoolId, userId, session, message) }
                 }
             }
         }
@@ -94,17 +122,10 @@ object TaskWebSocketManager {
     ) {
         val schoolId = currentSchoolId()
         val sessions = schoolUserSessions[schoolId]?.get(userId) ?: return
-        val originJson = if (originInstanceId != null) "\"$originInstanceId\"" else "null"
-        val message = """{"event":"settings_updated","origin":$originJson,"timestamp":${System.currentTimeMillis()}}"""
+        val message = """{"event":"settings_updated","origin":${nullableJsonString(originInstanceId)},"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
             for (session in sessions) {
-                launch {
-                    try {
-                        session.send(Frame.Text(message))
-                    } catch (_: Exception) {
-                        // Ignore dead sessions
-                    }
-                }
+                launch { sendSafe(schoolId, userId, session, message) }
             }
         }
     }
@@ -112,18 +133,11 @@ object TaskWebSocketManager {
     suspend fun broadcastTimetableUpdate(className: String) {
         val schoolId = currentSchoolId()
         val userMap = schoolUserSessions[schoolId] ?: return
-        val cleanClass = className.replace("\"", "\\\"")
-        val message = """{"event":"timetable_updated","className":"$cleanClass","timestamp":${System.currentTimeMillis()}}"""
+        val message = """{"event":"timetable_updated","className":"${escapeJson(className)}","timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
-            for ((_, sessions) in userMap) {
+            for ((userId, sessions) in userMap) {
                 for (session in sessions) {
-                    launch {
-                        try {
-                            session.send(Frame.Text(message))
-                        } catch (_: Exception) {
-                            // Ignore dead sessions
-                        }
-                    }
+                    launch { sendSafe(schoolId, userId, session, message) }
                 }
             }
         }

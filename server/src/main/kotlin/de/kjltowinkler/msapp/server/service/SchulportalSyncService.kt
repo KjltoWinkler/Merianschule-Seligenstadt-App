@@ -137,7 +137,7 @@ object SchulportalSyncService {
 
         if (!state.initialized) {
             var loadedAccountsJson: String? = null
-            DatabaseFactory.query(notesSchoolId) { conn ->
+            DatabaseFactory.read(notesSchoolId) { conn ->
                 conn.createStatement().use { stmt ->
                     stmt.executeQuery("SELECT key, value FROM server_metadata WHERE key LIKE 'schulportal_%' OR key = 'substitutions_last_updated_text';").use { rs ->
                         while (rs.next()) {
@@ -185,8 +185,8 @@ object SchulportalSyncService {
     private suspend fun persistAccounts(notesSchoolId: String, state: SchoolSyncState) {
         val now = System.currentTimeMillis()
         val encoded = json.encodeToString(state.accounts.toList())
-        DatabaseFactory.query(notesSchoolId) { conn ->
-            val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
+        DatabaseFactory.write(notesSchoolId) { conn ->
+            val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (school_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
             conn.prepareStatement(sql).use { stmt ->
                 stmt.setString(1, "schulportal_accounts_json")
                 stmt.setString(2, encoded)
@@ -220,8 +220,8 @@ object SchulportalSyncService {
         state.syncIntervalMinutes = req.syncIntervalMinutes.coerceIn(2, 120)
 
         val now = System.currentTimeMillis()
-        DatabaseFactory.query(notesSchoolId) { conn ->
-            val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
+        DatabaseFactory.write(notesSchoolId) { conn ->
+            val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (school_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
             conn.prepareStatement(sql).use { stmt ->
                 fun saveMeta(key: String, value: String) {
                     stmt.setString(1, key)
@@ -297,8 +297,8 @@ object SchulportalSyncService {
             state.username = ""
             state.password = ""
             val now = System.currentTimeMillis()
-            DatabaseFactory.query(notesSchoolId) { conn ->
-                val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
+            DatabaseFactory.write(notesSchoolId) { conn ->
+                val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (school_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
                 conn.prepareStatement(sql).use { stmt ->
                     stmt.setString(1, "schulportal_username")
                     stmt.setString(2, "")
@@ -326,8 +326,8 @@ object SchulportalSyncService {
         state.syncIntervalMinutes = req.syncIntervalMinutes.coerceIn(2, 120)
 
         val now = System.currentTimeMillis()
-        DatabaseFactory.query(notesSchoolId) { conn ->
-            val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
+        DatabaseFactory.write(notesSchoolId) { conn ->
+            val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (school_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
             conn.prepareStatement(sql).use { stmt ->
                 fun saveMeta(key: String, value: String) {
                     stmt.setString(1, key)
@@ -481,8 +481,8 @@ object SchulportalSyncService {
                     println("Warnung beim Senden des Substitution-Broadcasts: ${e.message}")
                 }
 
-                DatabaseFactory.query(notesSchoolId) { conn ->
-                    val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
+                DatabaseFactory.write(notesSchoolId) { conn ->
+                    val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (school_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
                     conn.prepareStatement(sql).use { stmt ->
                         stmt.setString(1, "substitutions_last_updated_text")
                         stmt.setString(2, lastUpdatedText)
@@ -497,8 +497,8 @@ object SchulportalSyncService {
                 }
                 Result.success(savedCount)
             } else {
-                DatabaseFactory.query(notesSchoolId) { conn ->
-                    val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES ('schulportal_last_sync_time', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
+                DatabaseFactory.write(notesSchoolId) { conn ->
+                    val sql = "INSERT INTO server_metadata (key, value, updated_at) VALUES ('schulportal_last_sync_time', ?, ?) ON CONFLICT (school_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;"
                     conn.prepareStatement(sql).use { stmt ->
                         stmt.setString(1, state.lastSyncTimestamp.toString())
                         stmt.setLong(2, state.lastSyncTimestamp)

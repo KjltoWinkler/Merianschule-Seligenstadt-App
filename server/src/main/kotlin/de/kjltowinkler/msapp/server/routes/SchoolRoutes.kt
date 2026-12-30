@@ -33,6 +33,8 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 
+private val schoolSearchJson = Json { ignoreUnknownKeys = true }
+
 @Serializable
 data class SchoolSuggestion(
     val name: String,
@@ -170,7 +172,7 @@ fun Route.schoolRoutes() {
                     return@get
                 }
 
-                val root = Json { ignoreUnknownKeys = true }.parseToJsonElement(res.body()).jsonObject
+                val root = schoolSearchJson.parseToJsonElement(res.body()).jsonObject
                 val features = root["features"]?.jsonArray ?: emptyList()
                 val seen = HashSet<String>()
                 val suggestions = mutableListOf<SchoolSuggestion>()

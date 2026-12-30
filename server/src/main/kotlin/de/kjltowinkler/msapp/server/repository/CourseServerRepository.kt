@@ -32,7 +32,7 @@ object CourseServerRepository {
         teacher = rs.getString("teacher"),
         name = rs.getString("name"),
         room = rs.getString("room"),
-        isCustom = rs.getInt("is_custom") == 1,
+        isCustom = rs.getBoolean("is_custom"),
         targetClasses = decodeStrings(runCatching { rs.getString("target_classes_json") }.getOrNull()),
         category = runCatching { rs.getString("category") }.getOrNull().orEmpty(),
         weekParity = runCatching { rs.getString("week_parity") }.getOrNull().orEmpty().ifBlank { "ALL" },
@@ -56,7 +56,7 @@ object CourseServerRepository {
         updatedAt = rs.getLong("updated_at")
     )
 
-    suspend fun getUserCourses(userId: String): List<UserCourse> = DatabaseFactory.query { conn ->
+    suspend fun getUserCourses(userId: String): List<UserCourse> = DatabaseFactory.read { conn ->
         val sql = "SELECT * FROM user_courses WHERE user_id = ? ORDER BY subject ASC;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, userId)
@@ -70,16 +70,15 @@ object CourseServerRepository {
         }
     }
 
-    suspend fun saveUserCourses(userId: String, courses: List<UserCourse>): Boolean = DatabaseFactory.query { conn ->
-        conn.autoCommit = false
-        try {
-            // 1. Vorhandene Kurse des Nutzers löschen
-            conn.prepareStatement("DELETE FROM user_courses WHERE user_id = ?;").use { stmt ->
-                stmt.setString(1, userId)
-                stmt.executeUpdate()
-            }
+    suspend fun saveUserCourses(userId: String, courses: List<UserCourse>): Boolean = DatabaseFactory.write { conn ->
+        // 1. Vorhandene Kurse des Nutzers löschen
+        conn.prepareStatement("DELETE FROM user_courses WHERE user_id = ?;").use { stmt ->
+            stmt.setString(1, userId)
+            stmt.executeUpdate()
+        }
 
-            // 2. Neue Kurse einfügen
+        // 2. Neue Kurse einfügen
+        if (courses.isNotEmpty()) {
             val sql = """
                 INSERT INTO user_courses (
                     id, user_id, subject, teacher, name, room, is_custom,
@@ -98,7 +97,7 @@ object CourseServerRepository {
                     stmt.setString(4, c.teacher)
                     stmt.setString(5, c.name)
                     stmt.setString(6, c.room)
-                    stmt.setInt(7, if (c.isCustom) 1 else 0)
+                    stmt.setBoolean(7, c.isCustom)
                     stmt.setString(8, json.encodeToString(c.targetClasses))
                     stmt.setString(9, c.category)
                     stmt.setString(10, c.weekParity.ifBlank { "ALL" })
@@ -110,22 +109,15 @@ object CourseServerRepository {
                 }
                 stmt.executeBatch()
             }
-
-            conn.commit()
-            true
-        } catch (e: Exception) {
-            conn.rollback()
-            throw e
-        } finally {
-            conn.autoCommit = true
         }
+        true
     }
 
     // ==========================================
     // ADMIN-KURSKATALOG (school_courses)
     // ==========================================
 
-    suspend fun getAllCatalogCourses(): List<SchoolCourseCatalogItem> = DatabaseFactory.query { conn ->
+    suspend fun getAllCatalogCourses(): List<SchoolCourseCatalogItem> = DatabaseFactory.read { conn ->
         val sql = "SELECT * FROM school_courses ORDER BY category ASC, subject ASC, name ASC;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.executeQuery().use { rs ->
@@ -151,7 +143,7 @@ object CourseServerRepository {
         }
     }
 
-    suspend fun upsertCatalogCourse(item: SchoolCourseCatalogItem): SchoolCourseCatalogItem = DatabaseFactory.query { conn ->
+    suspend fun upsertCatalogCourse(item: SchoolCourseCatalogItem): SchoolCourseCatalogItem = DatabaseFactory.write { conn ->
         val now = System.currentTimeMillis()
         val finalId = item.id.ifBlank { "cat_${now}_${(1000..9999).random()}" }
         val saved = item.copy(id = finalId, updatedAt = now)
@@ -160,7 +152,7 @@ object CourseServerRepository {
                 id, subject, name, category, teacher, room,
                 target_classes_json, week_parity, group_label, schedules_json, description, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
+            ON CONFLICT (school_id, id) DO UPDATE SET
                 subject = excluded.subject,
                 name = excluded.name,
                 category = excluded.category,
@@ -191,7 +183,7 @@ object CourseServerRepository {
         saved
     }
 
-    suspend fun deleteCatalogCourse(courseId: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun deleteCatalogCourse(courseId: String): Boolean = DatabaseFactory.write { conn ->
         conn.prepareStatement("DELETE FROM school_courses WHERE id = ?;").use { stmt ->
             stmt.setString(1, courseId)
             stmt.executeUpdate() > 0

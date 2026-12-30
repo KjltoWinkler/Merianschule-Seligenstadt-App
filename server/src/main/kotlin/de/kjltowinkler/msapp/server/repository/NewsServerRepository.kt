@@ -7,7 +7,7 @@ import java.util.UUID
 
 object NewsServerRepository {
 
-    suspend fun getAll(): List<NewsItem> = DatabaseFactory.query { conn ->
+    suspend fun getAll(): List<NewsItem> = DatabaseFactory.read { conn ->
         val sql = "SELECT id, title, description, image_url, type, date_text, timestamp, author, is_featured, created_at, updated_at FROM news_items ORDER BY is_featured DESC, timestamp DESC, created_at DESC"
         conn.prepareStatement(sql).use { stmt ->
             val rs = stmt.executeQuery()
@@ -23,7 +23,7 @@ object NewsServerRepository {
                         dateText = rs.getString("date_text") ?: "",
                         timestamp = rs.getLong("timestamp"),
                         author = rs.getString("author") ?: "Schulleitung",
-                        isFeatured = rs.getInt("is_featured") == 1,
+                        isFeatured = rs.getBoolean("is_featured"),
                         createdAt = rs.getLong("created_at"),
                         updatedAt = rs.getLong("updated_at")
                     )
@@ -33,7 +33,7 @@ object NewsServerRepository {
         }
     }
 
-    suspend fun getById(id: String): NewsItem? = DatabaseFactory.query { conn ->
+    suspend fun getById(id: String): NewsItem? = DatabaseFactory.read { conn ->
         val sql = "SELECT id, title, description, image_url, type, date_text, timestamp, author, is_featured, created_at, updated_at FROM news_items WHERE id = ?"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, id)
@@ -48,7 +48,7 @@ object NewsServerRepository {
                     dateText = rs.getString("date_text") ?: "",
                     timestamp = rs.getLong("timestamp"),
                     author = rs.getString("author") ?: "Schulleitung",
-                    isFeatured = rs.getInt("is_featured") == 1,
+                    isFeatured = rs.getBoolean("is_featured"),
                     createdAt = rs.getLong("created_at"),
                     updatedAt = rs.getLong("updated_at")
                 )
@@ -56,7 +56,7 @@ object NewsServerRepository {
         }
     }
 
-    suspend fun create(item: NewsItem): NewsItem = DatabaseFactory.query { conn ->
+    suspend fun create(item: NewsItem): NewsItem = DatabaseFactory.write { conn ->
         val now = System.currentTimeMillis()
         val generatedId = if (item.id.isNotBlank()) item.id else UUID.randomUUID().toString()
         val sql = """
@@ -72,7 +72,7 @@ object NewsServerRepository {
             stmt.setString(6, item.dateText)
             stmt.setLong(7, if (item.timestamp > 0) item.timestamp else now)
             stmt.setString(8, item.author)
-            stmt.setInt(9, if (item.isFeatured) 1 else 0)
+            stmt.setBoolean(9, item.isFeatured)
             stmt.setLong(10, if (item.createdAt > 0) item.createdAt else now)
             stmt.setLong(11, now)
             stmt.executeUpdate()
@@ -80,7 +80,7 @@ object NewsServerRepository {
         item.copy(id = generatedId, createdAt = if (item.createdAt > 0) item.createdAt else now, updatedAt = now)
     }
 
-    suspend fun update(item: NewsItem): Boolean = DatabaseFactory.query { conn ->
+    suspend fun update(item: NewsItem): Boolean = DatabaseFactory.write { conn ->
         val now = System.currentTimeMillis()
         val sql = """
             UPDATE news_items
@@ -95,14 +95,14 @@ object NewsServerRepository {
             stmt.setString(5, item.dateText)
             stmt.setLong(6, item.timestamp)
             stmt.setString(7, item.author)
-            stmt.setInt(8, if (item.isFeatured) 1 else 0)
+            stmt.setBoolean(8, item.isFeatured)
             stmt.setLong(9, now)
             stmt.setString(10, item.id)
             stmt.executeUpdate() > 0
         }
     }
 
-    suspend fun delete(id: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun delete(id: String): Boolean = DatabaseFactory.write { conn ->
         val sql = "DELETE FROM news_items WHERE id = ?"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, id)
@@ -196,8 +196,29 @@ object NewsServerRepository {
             )
         )
 
-        for (item in sampleNews) {
-            create(item)
+        DatabaseFactory.write { conn ->
+            val sql = """
+                INSERT INTO news_items (id, title, description, image_url, type, date_text, timestamp, author, is_featured, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (school_id, id) DO NOTHING
+            """.trimIndent()
+            conn.prepareStatement(sql).use { stmt ->
+                for (item in sampleNews) {
+                    stmt.setString(1, item.id)
+                    stmt.setString(2, item.title)
+                    stmt.setString(3, item.description)
+                    stmt.setString(4, item.imageUrl)
+                    stmt.setString(5, item.type.name)
+                    stmt.setString(6, item.dateText)
+                    stmt.setLong(7, item.timestamp)
+                    stmt.setString(8, item.author)
+                    stmt.setBoolean(9, item.isFeatured)
+                    stmt.setLong(10, item.createdAt)
+                    stmt.setLong(11, item.updatedAt)
+                    stmt.addBatch()
+                }
+                stmt.executeBatch()
+            }
         }
     }
 }

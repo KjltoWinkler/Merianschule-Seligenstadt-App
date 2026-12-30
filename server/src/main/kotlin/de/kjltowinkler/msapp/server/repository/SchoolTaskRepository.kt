@@ -3,9 +3,31 @@ package de.kjltowinkler.msapp.server.repository
 import de.kjltowinkler.msapp.data.task.SchoolTaskItem
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
 import de.kjltowinkler.msapp.server.database.DatabaseFactory
+import de.kjltowinkler.msapp.server.database.currentSchoolId
 import java.sql.ResultSet
+import java.util.concurrent.ConcurrentHashMap
 
 object SchoolTaskRepository {
+
+    private const val CACHE_TTL_MS = 5 * 60 * 1000L // 5 Minuten TTL zusätzlich zur Event-Invalidierung
+    private class CacheEntry(val items: List<SchoolTaskItem>, val loadedAt: Long)
+
+    // Pro-Schule In-Memory-Cache für Schulaufgaben (TTL + Event-Invalidierung bei Upsert/Delete/Pool-Reset)
+    private val cacheBySchool = ConcurrentHashMap<String, CacheEntry>()
+
+    fun invalidateCache(schoolId: String? = null) {
+        if (schoolId == null) cacheBySchool.clear() else cacheBySchool.remove(schoolId)
+    }
+
+    private fun normalizeClassAliases(className: String): Pair<String, String> {
+        val queryClass = className.trim().lowercase()
+        val altClass = when {
+            queryClass.startsWith("0") && queryClass.length > 1 && queryClass[1].isDigit() -> queryClass.substring(1)
+            queryClass.isNotEmpty() && queryClass[0].isDigit() -> "0$queryClass"
+            else -> queryClass
+        }
+        return queryClass to altClass
+    }
 
     private fun mapSchoolTask(rs: ResultSet): SchoolTaskItem = SchoolTaskItem(
         id = rs.getString("id"),
@@ -21,51 +43,38 @@ object SchoolTaskRepository {
         updatedAt = rs.getLong("updated_at")
     )
 
-    suspend fun getAllSchoolTasks(): List<SchoolTaskItem> = DatabaseFactory.query { conn ->
-        val sql = "SELECT * FROM school_tasks ORDER BY updated_at DESC;"
-        conn.prepareStatement(sql).use { stmt ->
-            stmt.executeQuery().use { rs ->
-                val list = mutableListOf<SchoolTaskItem>()
-                while (rs.next()) {
-                    list.add(mapSchoolTask(rs))
+    suspend fun getAllSchoolTasks(): List<SchoolTaskItem> {
+        val schoolId = currentSchoolId()
+        val now = System.currentTimeMillis()
+        cacheBySchool[schoolId]?.takeIf { now - it.loadedAt < CACHE_TTL_MS }?.let { return it.items }
+
+        val loaded = DatabaseFactory.read(schoolId) { conn ->
+            val sql = "SELECT * FROM school_tasks ORDER BY updated_at DESC;"
+            conn.prepareStatement(sql).use { stmt ->
+                stmt.executeQuery().use { rs ->
+                    val list = mutableListOf<SchoolTaskItem>()
+                    while (rs.next()) {
+                        list.add(mapSchoolTask(rs))
+                    }
+                    list
                 }
-                list
             }
+        }
+        cacheBySchool[schoolId] = CacheEntry(loaded, now)
+        return loaded
+    }
+
+    suspend fun getSchoolTasksForClass(className: String): List<SchoolTaskItem> {
+        val (queryClass, altClass) = normalizeClassAliases(className)
+        return getAllSchoolTasks().filter { task ->
+            val target = task.targetClass.trim().lowercase()
+            target == "all" || target == "alle" || target == queryClass || target == altClass
         }
     }
 
-    suspend fun getSchoolTasksForClass(className: String): List<SchoolTaskItem> = DatabaseFactory.query { conn ->
-        val trimmed = className.trim()
-        val queryClass = trimmed.lowercase()
-        val altClass = when {
-            queryClass.startsWith("0") && queryClass.length > 1 && queryClass[1].isDigit() -> queryClass.substring(1)
-            queryClass.isNotEmpty() && queryClass[0].isDigit() -> "0$queryClass"
-            else -> queryClass
-        }
-
-        val sql = """
-            SELECT * FROM school_tasks 
-            WHERE lower(target_class) = 'all' 
-               OR lower(target_class) = 'alle' 
-               OR lower(target_class) = ? 
-               OR lower(target_class) = ? 
-            ORDER BY updated_at DESC;
-        """.trimIndent()
-
-        conn.prepareStatement(sql).use { stmt ->
-            stmt.setString(1, queryClass)
-            stmt.setString(2, altClass)
-            stmt.executeQuery().use { rs ->
-                val list = mutableListOf<SchoolTaskItem>()
-                while (rs.next()) {
-                    list.add(mapSchoolTask(rs))
-                }
-                list
-            }
-        }
-    }
-
-    suspend fun upsertSchoolTask(task: SchoolTaskItem): SchoolTaskItem = DatabaseFactory.query { conn ->
+    suspend fun upsertSchoolTask(task: SchoolTaskItem): SchoolTaskItem {
+        val schoolId = currentSchoolId()
+        val saved = DatabaseFactory.write(schoolId) { conn ->
         val now = if (task.updatedAt > 0L) task.updatedAt else System.currentTimeMillis()
         val taskId = task.id.ifBlank { "school_task_${System.currentTimeMillis()}" }
         val resolvedSubject = TimetableRepository.resolveSubjectName(task.subject)
@@ -77,7 +86,7 @@ object SchoolTaskRepository {
                 id, title, description, subject, due_date, due_time,
                 deadline_date, created_date, target_class, creator_name, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
+            ON CONFLICT (school_id, id) DO UPDATE SET
                 title = excluded.title,
                 description = excluded.description,
                 subject = excluded.subject,
@@ -117,7 +126,7 @@ object SchoolTaskRepository {
                 due_time = ?, 
                 deadline_date = ?, 
                 updated_at = ?
-            WHERE id = ? AND is_school_task = 1;
+            WHERE id = ? AND is_school_task = TRUE;
         """.trimIndent()
         conn.prepareStatement(updateExistingTasksSql).use { stmt ->
             stmt.setString(1, task.title.trim())
@@ -138,24 +147,32 @@ object SchoolTaskRepository {
             creatorName = creatorName,
             updatedAt = now
         )
+        }
+        invalidateCache(schoolId)
+        return saved
     }
 
-    suspend fun deleteSchoolTask(id: String): Boolean = DatabaseFactory.query { conn ->
-        val sql = "DELETE FROM school_tasks WHERE id = ?;"
-        val deleted = conn.prepareStatement(sql).use { stmt ->
-            stmt.setString(1, id)
-            stmt.executeUpdate() > 0
-        }
-        if (deleted) {
-            conn.prepareStatement("DELETE FROM tasks WHERE id = ? AND is_school_task = 1;").use { stmt ->
+    suspend fun deleteSchoolTask(id: String): Boolean {
+        val schoolId = currentSchoolId()
+        val deleted = DatabaseFactory.write(schoolId) { conn ->
+            val sql = "DELETE FROM school_tasks WHERE id = ?;"
+            val removed = conn.prepareStatement(sql).use { stmt ->
                 stmt.setString(1, id)
-                stmt.executeUpdate()
+                stmt.executeUpdate() > 0
             }
+            if (removed) {
+                conn.prepareStatement("DELETE FROM tasks WHERE id = ? AND is_school_task = TRUE;").use { stmt ->
+                    stmt.setString(1, id)
+                    stmt.executeUpdate()
+                }
+            }
+            removed
         }
-        deleted
+        if (deleted) invalidateCache(schoolId)
+        return deleted
     }
 
-    suspend fun getCount(): Int = DatabaseFactory.query { conn ->
+    suspend fun getCount(): Int = DatabaseFactory.read { conn ->
         val sql = "SELECT COUNT(*) FROM school_tasks;"
         conn.createStatement().use { stmt ->
             stmt.executeQuery(sql).use { rs ->

@@ -1,14 +1,11 @@
 package de.kjltowinkler.msapp.server.database
 
-import com.zaxxer.hikari.HikariConfig
-import com.zaxxer.hikari.HikariDataSource
 import de.kjltowinkler.msapp.server.config.ServerConfig
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
-import java.sql.Connection
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
@@ -47,95 +44,54 @@ data class SchoolPaths(
 object SchoolManager {
     const val DEFAULT_SCHOOL_ID = "merianschule"
 
+    private const val CACHE_TTL_MS = 5 * 60 * 1000L // 5 Minuten TTL zusätzlich zur Event-Invalidierung
+    private val schoolCache = ConcurrentHashMap<String, SchoolInfo>()
+
     @Volatile
-    private var registryDataSource: HikariDataSource? = null
+    private var cacheLoadedAt: Long = 0L
 
-    private fun getBaseDir(): File {
-        val dbFile = File(ServerConfig.dbPath)
-        return dbFile.parentFile ?: File(ServerConfig.dataDir)
+    private fun invalidateCache() {
+        schoolCache.clear()
+        cacheLoadedAt = 0L
     }
 
-    private fun getRegistryDbPath(): String {
-        val baseDir = getBaseDir()
-        if (!baseDir.exists()) baseDir.mkdirs()
-        return File(baseDir, "schools.db").absolutePath
-    }
+    private fun getBaseDir(): File = File(ServerConfig.dataDir)
 
-    @Synchronized
     fun initRegistry() {
-        val registryPath = getRegistryDbPath()
-        val existing = registryDataSource
-        if (existing != null && !existing.isClosed) {
-            // Re-init if DB_PATH changed (e.g., in tests)
-            if (existing.jdbcUrl == "jdbc:sqlite:$registryPath") {
-                return
-            }
-            existing.close()
-        }
+        // Schema & Default-Schule werden über Flyway (V1__initial_postgres_rls.sql) bereitgestellt.
+        invalidateCache()
+    }
 
-        val config = HikariConfig().apply {
-            jdbcUrl = "jdbc:sqlite:$registryPath"
-            driverClassName = "org.sqlite.JDBC"
-            maximumPoolSize = 4
-            isAutoCommit = true
-            transactionIsolation = "TRANSACTION_SERIALIZABLE"
-            poolName = "SchoolsRegistryPool"
-        }
-        val ds = HikariDataSource(config)
-        registryDataSource = ds
-
-        ds.connection.use { conn ->
+    private suspend fun ensureCacheLoaded() {
+        val now = System.currentTimeMillis()
+        if (cacheLoadedAt > 0L && now - cacheLoadedAt < CACHE_TTL_MS) return
+        val loaded = DatabaseFactory.registry(isAdminWrite = false) { conn ->
+            val map = mutableMapOf<String, SchoolInfo>()
             conn.createStatement().use { stmt ->
-                stmt.execute("PRAGMA journal_mode = WAL;")
-                stmt.execute("PRAGMA busy_timeout = 5000;")
-                stmt.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS schools (
-                        id TEXT PRIMARY KEY,
-                        name TEXT NOT NULL,
-                        short_name TEXT NOT NULL DEFAULT '',
-                        city TEXT NOT NULL DEFAULT '',
-                        school_types TEXT NOT NULL DEFAULT 'Hauptschule,Realschule,Gymnasium',
-                        schulportal_id TEXT NOT NULL DEFAULT '',
-                        is_default INTEGER NOT NULL DEFAULT 0,
-                        created_at INTEGER NOT NULL,
-                        updated_at INTEGER NOT NULL
-                    );
-                    """.trimIndent()
-                )
-            }
-
-            // Ensure default school exists
-            val hasDefault = conn.prepareStatement("SELECT 1 FROM schools WHERE id = ?").use { ps ->
-                ps.setString(1, DEFAULT_SCHOOL_ID)
-                ps.executeQuery().use { it.next() }
-            }
-            if (!hasDefault) {
-                val now = System.currentTimeMillis()
-                conn.prepareStatement(
-                    """
-                    INSERT INTO schools (id, name, short_name, city, school_types, schulportal_id, is_default, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
-                    """.trimIndent()
-                ).use { ps ->
-                    ps.setString(1, DEFAULT_SCHOOL_ID)
-                    ps.setString(2, "Merianschule Seligenstadt")
-                    ps.setString(3, "Merianschule")
-                    ps.setString(4, "Seligenstadt")
-                    ps.setString(5, "Hauptschule,Realschule,Gymnasium")
-                    ps.setString(6, System.getenv("SCHULPORTAL_SCHOOL_ID") ?: "4322")
-                    ps.setLong(7, now)
-                    ps.setLong(8, now)
-                    ps.executeUpdate()
+                stmt.executeQuery(
+                    "SELECT id, name, short_name, city, school_types, schulportal_id, is_default, created_at, updated_at FROM schools;"
+                ).use { rs ->
+                    while (rs.next()) {
+                        val info = SchoolInfo(
+                            id = rs.getString("id"),
+                            name = rs.getString("name"),
+                            shortName = rs.getString("short_name") ?: "",
+                            city = rs.getString("city") ?: "",
+                            schoolTypes = rs.getString("school_types") ?: "",
+                            schulportalId = rs.getString("schulportal_id") ?: "",
+                            isDefault = rs.getBoolean("is_default"),
+                            createdAt = rs.getLong("created_at"),
+                            updatedAt = rs.getLong("updated_at")
+                        )
+                        map[info.id] = info
+                    }
                 }
             }
+            map
         }
-    }
-
-    private suspend fun <T> queryRegistry(block: (Connection) -> T): T = withContext(Dispatchers.IO) {
-        initRegistry()
-        val ds = registryDataSource ?: error("Schools registry not initialized")
-        ds.connection.use(block)
+        schoolCache.clear()
+        schoolCache.putAll(loaded)
+        cacheLoadedAt = now
     }
 
     fun getPaths(schoolId: String): SchoolPaths {
@@ -162,7 +118,6 @@ object SchoolManager {
 
     fun ensureSchoolDirectories(schoolId: String) {
         val paths = getPaths(schoolId)
-        File(paths.dbPath).parentFile?.let { if (!it.exists()) it.mkdirs() }
         File(paths.dataDir).let { if (!it.exists()) it.mkdirs() }
         File(paths.avatarsDir).let { if (!it.exists()) it.mkdirs() }
         File(paths.newsImagesDir).let { if (!it.exists()) it.mkdirs() }
@@ -182,56 +137,23 @@ object SchoolManager {
         return base.ifBlank { "school-" + UUID.randomUUID().toString().take(8) }
     }
 
-    suspend fun listSchools(): List<SchoolInfo> = queryRegistry { conn ->
-        val list = mutableListOf<SchoolInfo>()
-        conn.createStatement().use { stmt ->
-            stmt.executeQuery(
-                "SELECT id, name, short_name, city, school_types, schulportal_id, is_default, created_at, updated_at FROM schools ORDER BY is_default DESC, name COLLATE NOCASE ASC;"
-            ).use { rs ->
-                while (rs.next()) {
-                    list.add(
-                        SchoolInfo(
-                            id = rs.getString("id"),
-                            name = rs.getString("name"),
-                            shortName = rs.getString("short_name") ?: "",
-                            city = rs.getString("city") ?: "",
-                            schoolTypes = rs.getString("school_types") ?: "",
-                            schulportalId = rs.getString("schulportal_id") ?: "",
-                            isDefault = rs.getInt("is_default") == 1,
-                            createdAt = rs.getLong("created_at"),
-                            updatedAt = rs.getLong("updated_at")
-                        )
-                    )
-                }
-            }
-        }
-        list
+    suspend fun listSchools(): List<SchoolInfo> {
+        ensureCacheLoaded()
+        return schoolCache.values.sortedWith(
+            compareByDescending<SchoolInfo> { it.isDefault }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        )
     }
 
-    suspend fun getSchool(id: String): SchoolInfo? = queryRegistry { conn ->
-        conn.prepareStatement(
-            "SELECT id, name, short_name, city, school_types, schulportal_id, is_default, created_at, updated_at FROM schools WHERE id = ?;"
-        ).use { ps ->
-            ps.setString(1, id.trim())
-            ps.executeQuery().use { rs ->
-                if (rs.next()) {
-                    SchoolInfo(
-                        id = rs.getString("id"),
-                        name = rs.getString("name"),
-                        shortName = rs.getString("short_name") ?: "",
-                        city = rs.getString("city") ?: "",
-                        schoolTypes = rs.getString("school_types") ?: "",
-                        schulportalId = rs.getString("schulportal_id") ?: "",
-                        isDefault = rs.getInt("is_default") == 1,
-                        createdAt = rs.getLong("created_at"),
-                        updatedAt = rs.getLong("updated_at")
-                    )
-                } else null
-            }
-        }
+    suspend fun getSchool(id: String): SchoolInfo? {
+        ensureCacheLoaded()
+        return schoolCache[id.trim()]
     }
 
-    suspend fun exists(id: String): Boolean = getSchool(id) != null
+    suspend fun exists(id: String): Boolean {
+        ensureCacheLoaded()
+        return schoolCache.containsKey(id.trim())
+    }
 
     suspend fun createSchool(
         requestedId: String? = null,
@@ -252,7 +174,7 @@ object SchoolManager {
         require(candidateId.isNotBlank()) { "Ungültige Schul-ID." }
 
         val now = System.currentTimeMillis()
-        val finalId = queryRegistry { conn ->
+        val finalId = DatabaseFactory.registry(isAdminWrite = true) { conn ->
             var uniqueId = candidateId
             if (!requestedId.isNullOrBlank()) {
                 val exists = conn.prepareStatement("SELECT 1 FROM schools WHERE id = ?").use { ps ->
@@ -274,7 +196,7 @@ object SchoolManager {
             conn.prepareStatement(
                 """
                 INSERT INTO schools (id, name, short_name, city, school_types, schulportal_id, is_default, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, FALSE, ?, ?)
                 """.trimIndent()
             ).use { ps ->
                 ps.setString(1, uniqueId)
@@ -290,10 +212,9 @@ object SchoolManager {
             uniqueId
         }
 
-        // Initialize isolated database & directories for the new school
-        DatabaseFactory.initSchool(finalId, seedNews = false)
+        ensureSchoolDirectories(finalId)
 
-        return SchoolInfo(
+        val info = SchoolInfo(
             id = finalId,
             name = cleanName,
             shortName = shortName.trim().ifBlank { cleanName },
@@ -304,6 +225,8 @@ object SchoolManager {
             createdAt = now,
             updatedAt = now
         )
+        schoolCache[finalId] = info
+        return info
     }
 
     suspend fun updateSchool(
@@ -315,9 +238,10 @@ object SchoolManager {
         schulportalId: String
     ): SchoolInfo? {
         val cleanName = name.trim()
+        val cleanId = id.trim()
         require(cleanName.isNotBlank()) { "Schulname darf nicht leer sein." }
         val now = System.currentTimeMillis()
-        val updated = queryRegistry { conn ->
+        val updated = DatabaseFactory.registry(isAdminWrite = true) { conn ->
             conn.prepareStatement(
                 """
                 UPDATE schools
@@ -331,11 +255,27 @@ object SchoolManager {
                 ps.setString(4, schoolTypes.trim())
                 ps.setString(5, schulportalId.trim())
                 ps.setLong(6, now)
-                ps.setString(7, id.trim())
+                ps.setString(7, cleanId)
                 ps.executeUpdate() > 0
             }
         }
-        return if (updated) getSchool(id) else null
+        if (!updated) return null
+        val existing = schoolCache[cleanId]
+        val info = if (existing != null) {
+            existing.copy(
+                name = cleanName,
+                shortName = shortName.trim().ifBlank { cleanName },
+                city = city.trim(),
+                schoolTypes = schoolTypes.trim(),
+                schulportalId = schulportalId.trim(),
+                updatedAt = now
+            )
+        } else {
+            cacheLoadedAt = 0L
+            return getSchool(cleanId)
+        }
+        schoolCache[cleanId] = info
+        return info
     }
 
     suspend fun deleteSchool(id: String): Boolean {
@@ -350,7 +290,7 @@ object SchoolManager {
 
         DatabaseFactory.closeSchool(cleanId)
 
-        val deleted = queryRegistry { conn ->
+        val deleted = DatabaseFactory.registry(isAdminWrite = true) { conn ->
             conn.prepareStatement("DELETE FROM schools WHERE id = ?").use { ps ->
                 ps.setString(1, cleanId)
                 ps.executeUpdate() > 0
@@ -358,6 +298,7 @@ object SchoolManager {
         }
 
         if (deleted) {
+            schoolCache.remove(cleanId)
             val paths = getPaths(cleanId)
             val schoolDir = File(paths.dataDir)
             if (schoolDir.exists() && schoolDir.name == cleanId) {

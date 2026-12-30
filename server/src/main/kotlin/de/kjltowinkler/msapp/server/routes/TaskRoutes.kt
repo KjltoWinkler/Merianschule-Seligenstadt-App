@@ -29,17 +29,43 @@ fun Route.taskRoutes() {
         val token = call.request.queryParameters["token"]
             ?: call.request.headers["Authorization"]?.removePrefix("Bearer ")?.trim()
 
-        val verified = if (!token.isNullOrBlank()) JwtService.verifyTokenWithSchool(token) else null
+        val hasToken = !token.isNullOrBlank()
+        val verified = if (hasToken) JwtService.verifyTokenWithSchool(token) else null
+        if (hasToken && verified == null) {
+            close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Ungültiges oder abgelaufenes Token"))
+            return@webSocket
+        }
+
         val effectiveUserId = verified?.first ?: "anon_${java.util.UUID.randomUUID()}"
         val schoolId = verified?.second ?: call.resolveSchoolId()
 
-        TaskWebSocketManager.register(effectiveUserId, this, schoolId)
+        if (!TaskWebSocketManager.register(effectiveUserId, this, schoolId)) {
+            close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, "Zu viele gleichzeitige Verbindungen"))
+            return@webSocket
+        }
+
         try {
             send(Frame.Text("""{"event":"connected","userId":"$effectiveUserId","schoolId":"$schoolId"}"""))
+            val windowMs = 10_000L
+            val maxMessagesPerWindow = 20
+            var windowStart = System.currentTimeMillis()
+            var messageCount = 0
+
             for (frame in incoming) {
+                val now = System.currentTimeMillis()
+                if (now - windowStart >= windowMs) {
+                    windowStart = now
+                    messageCount = 0
+                }
+                messageCount++
+                if (messageCount > maxMessagesPerWindow) {
+                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Nachrichtenlimit überschritten"))
+                    return@webSocket
+                }
+
                 if (frame is Frame.Text) {
                     val text = frame.readText()
-                    if (text.contains("ping", ignoreCase = true)) {
+                    if (text.length <= 256 && text.contains("ping", ignoreCase = true)) {
                         send(Frame.Text("""{"event":"pong"}"""))
                     }
                 }

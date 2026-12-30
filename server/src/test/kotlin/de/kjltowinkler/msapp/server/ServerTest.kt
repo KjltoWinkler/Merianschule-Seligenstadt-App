@@ -15,10 +15,12 @@ import de.kjltowinkler.msapp.server.repository.TimetableServerRepository
 import de.kjltowinkler.msapp.server.repository.UserRepository
 import de.kjltowinkler.msapp.server.security.JwtService
 import de.kjltowinkler.msapp.server.security.PasswordHasher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import org.junit.Assume
 import org.junit.BeforeClass
 import org.junit.Test
-import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -28,15 +30,47 @@ import kotlin.test.assertTrue
 class ServerTest {
 
     companion object {
+        private fun isPostgresConfigured(): Boolean {
+            val url = System.getenv("DATABASE_URL") ?: System.getProperty("DATABASE_URL")
+            return !url.isNullOrBlank() && (url.startsWith("postgres") || url.startsWith("jdbc:postgresql://"))
+        }
+
+        private fun requirePostgres() {
+            Assume.assumeTrue(
+                "DATABASE_URL nicht gesetzt – PostgreSQL-DB-Test wird übersprungen.",
+                isPostgresConfigured()
+            )
+        }
+
         @JvmStatic
         @BeforeClass
         fun setup() {
-            val testDb = File("build/test_merianschule.db")
-            if (testDb.exists()) testDb.delete()
-
-            System.setProperty("DB_PATH", testDb.absolutePath)
-            DatabaseFactory.init()
+            if (isPostgresConfigured()) {
+                DatabaseFactory.init()
+            }
         }
+    }
+
+    @Test
+    fun testParseManagedPostgresUrl() {
+        val fromUri = DatabaseFactory.parseJdbcCredentials(
+            rawUrl = "postgres://appuser:s3cr3t@db.example.com:5432/notesplus",
+            fallbackUser = "fallback",
+            fallbackPassword = "pw",
+            defaultSslMode = "require"
+        )
+        assertEquals("jdbc:postgresql://db.example.com:5432/notesplus?sslmode=require", fromUri.jdbcUrl)
+        assertEquals("appuser", fromUri.user)
+        assertEquals("s3cr3t", fromUri.password)
+
+        val fromJdbc = DatabaseFactory.parseJdbcCredentials(
+            rawUrl = "jdbc:postgresql://pg.internal:5433/msapp?sslmode=verify-full",
+            fallbackUser = "msapp_app",
+            fallbackPassword = "pw",
+            defaultSslMode = "require"
+        )
+        assertEquals("jdbc:postgresql://pg.internal:5433/msapp?sslmode=verify-full", fromJdbc.jdbcUrl)
+        assertEquals("msapp_app", fromJdbc.user)
     }
 
     @Test
@@ -55,6 +89,7 @@ class ServerTest {
 
     @Test
     fun testUserAndTaskOperations() = runBlocking {
+        requirePostgres()
         val suffix = System.currentTimeMillis()
         val registerReq = RegisterRequest(
             username = "max_$suffix",
@@ -91,6 +126,7 @@ class ServerTest {
 
     @Test
     fun testTaskSyncAndUserIsolation() = runBlocking {
+        requirePostgres()
         val suffixA = System.currentTimeMillis()
         val userA = UserRepository.createUser(
             RegisterRequest("user_a_$suffixA", "usera_$suffixA@test.de", "Pw123!", "User A", "09AR")
@@ -149,6 +185,7 @@ class ServerTest {
 
     @Test
     fun testSubstitutionJsonReplacement() = runBlocking {
+        requirePostgres()
         val testEntries = listOf(
             SubstitutionEntry(
                 id = "test_sub_1",
@@ -256,6 +293,7 @@ class ServerTest {
 
     @Test
     fun testTaskEncryptionAtRestAndGdprProtection() = runBlocking {
+        requirePostgres()
         val suffix = System.currentTimeMillis()
         val user = UserRepository.createUser(
             RegisterRequest("gdpr_user_$suffix", "gdpr_$suffix@school.de", "Pw123!", "Datenschutz Test", "10BR")
@@ -343,6 +381,7 @@ class ServerTest {
 
     @Test
     fun testInitialPasswordLifecycleAndEncryption() = runBlocking {
+        requirePostgres()
         val suffix = System.currentTimeMillis()
         val tempPassword = "InitialStartPassword123!"
 
@@ -367,9 +406,9 @@ class ServerTest {
                 val rs = stmt.executeQuery()
                 assertTrue(rs.next())
                 val rawDbPw = rs.getString("initial_password")
-                val hasCustomDb = rs.getInt("has_custom_password")
-                assertEquals(0, hasCustomDb)
-                assertTrue(rawDbPw.startsWith("enc:v1:"), "Initiales Passwort muss in SQLite mit enc:v1: verschlüsselt gespeichert sein. Ist: $rawDbPw")
+                val hasCustomDb = rs.getBoolean("has_custom_password")
+                assertFalse(hasCustomDb)
+                assertTrue(rawDbPw.startsWith("enc:v1:"), "Initiales Passwort muss mit enc:v1: verschlüsselt gespeichert sein. Ist: $rawDbPw")
                 assertFalse(rawDbPw.contains(tempPassword), "Rohdaten in DB dürfen keinesfalls das Klartext-Passwort enthalten")
             }
         }
@@ -399,7 +438,7 @@ class ServerTest {
                 val rs = stmt.executeQuery()
                 assertTrue(rs.next())
                 assertNull(rs.getString("initial_password"), "Datenbankspalte initial_password muss NULL sein")
-                assertEquals(1, rs.getInt("has_custom_password"))
+                assertTrue(rs.getBoolean("has_custom_password"))
             }
         }
 
@@ -421,7 +460,7 @@ class ServerTest {
                 val rs = stmt.executeQuery()
                 assertTrue(rs.next())
                 val rawDbPw = rs.getString("initial_password")
-                assertEquals(0, rs.getInt("has_custom_password"))
+                assertFalse(rs.getBoolean("has_custom_password"))
                 assertTrue(rawDbPw.startsWith("enc:v1:"), "Zurückgesetztes Passwort muss verschlüsselt in DB liegen")
             }
         }
@@ -429,6 +468,7 @@ class ServerTest {
 
     @Test
     fun testAutoGeneratedInitialPassword() = runBlocking {
+        requirePostgres()
         val suffix = System.currentTimeMillis()
         // Create user with blank password
         val user = UserRepository.createUser(
@@ -507,6 +547,7 @@ class ServerTest {
 
     @Test
     fun testCustomAvatarLifecycle() = runBlocking {
+        requirePostgres()
         val suffix = System.currentTimeMillis()
         val user = UserRepository.createUser(
             RegisterRequest("avatar_user_$suffix", "avatar_$suffix@test.de", "Pw123!", "Avatar User", "09AR")
@@ -545,6 +586,7 @@ class ServerTest {
 
     @Test
     fun testMultiSchoolIsolation() = runBlocking {
+        requirePostgres()
         val suffix = System.currentTimeMillis()
         val schoolA = SchoolManager.createSchool(
             requestedId = "test-school-a-$suffix",
@@ -654,6 +696,108 @@ class ServerTest {
         }
         assertNull(SchoolManager.getSchool(schoolA.id))
         assertNull(SchoolManager.getSchool(schoolB.id))
+    }
+
+    @Test
+    fun testPostgresConcurrentAccessAndCacheInvalidation() = runBlocking {
+        requirePostgres()
+        // 1. Prüfe aktiven transaktionslokalen RLS-Kontext & readOnly-Flag
+        DatabaseFactory.read { conn ->
+            assertTrue(conn.isReadOnly)
+            conn.createStatement().use { stmt ->
+                val activeSchool = stmt.executeQuery("SELECT current_setting('app.school_id', true);").use {
+                    if (it.next()) it.getString(1) else ""
+                }
+                assertEquals(SchoolManager.DEFAULT_SCHOOL_ID, activeSchool)
+            }
+        }
+
+        // 2. Parallele Schreib- und Lesezugriffe auf PostgreSQL
+        val suffix = System.currentTimeMillis()
+        val user = UserRepository.createUser(
+            RegisterRequest("conc_$suffix", "conc_$suffix@test.de", "Pw123!", "Concurrent User", "09AR")
+        )
+        val jobs = (1..25).map { i ->
+            async(Dispatchers.IO) {
+                TaskRepository.upsertTask(
+                    user.id,
+                    TaskItem(id = "conc_task_$i", title = "Aufgabe $i", listId = "my_tasks")
+                )
+                TaskRepository.getTasks(user.id)
+            }
+        }
+        jobs.forEach { it.await() }
+
+        val finalTasks = TaskRepository.getTasks(user.id)
+        assertEquals(25, finalTasks.size)
+
+        // 3. SchoolManager Cache liefert konsistente Ergebnisse
+        assertTrue(SchoolManager.exists(SchoolManager.DEFAULT_SCHOOL_ID))
+        assertFalse(SchoolManager.exists("non-existent-school-$suffix"))
+
+        // 4. SchoolTaskRepository Cache wird bei Upsert & Delete konsistent invalidiert
+        val stId = "school_task_cache_$suffix"
+        de.kjltowinkler.msapp.server.repository.SchoolTaskRepository.upsertSchoolTask(
+            de.kjltowinkler.msapp.data.task.SchoolTaskItem(
+                id = stId,
+                title = "Cache-Test-Aufgabe",
+                targetClass = "09AR"
+            )
+        )
+        assertTrue(de.kjltowinkler.msapp.server.repository.SchoolTaskRepository.getSchoolTasksForClass("9AR").any { it.id == stId })
+        assertTrue(de.kjltowinkler.msapp.server.repository.SchoolTaskRepository.deleteSchoolTask(stId))
+        assertFalse(de.kjltowinkler.msapp.server.repository.SchoolTaskRepository.getSchoolTasksForClass("09AR").any { it.id == stId })
+    }
+
+    @Test
+    fun testSharedListSyncEnforcesViewerScope() = runBlocking {
+        requirePostgres()
+        val suffix = System.currentTimeMillis()
+        val owner = UserRepository.createUser(
+            RegisterRequest("owner_$suffix", "owner_$suffix@test.de", "Pw123!", "Owner", "09AR")
+        )
+        val viewer = UserRepository.createUser(
+            RegisterRequest("viewer_$suffix", "viewer_$suffix@test.de", "Pw123!", "Viewer", "09AR")
+        )
+        val listId = "shared_scope_$suffix"
+        val taskId = "shared_task_$suffix"
+
+        TaskRepository.upsertList(owner.id, TaskList(id = listId, title = "Projekt"))
+        TaskRepository.upsertTask(owner.id, TaskItem(id = taskId, title = "Original", listId = listId))
+        val info = TaskRepository.getShareInfo(owner.id, listId)
+        assertNotNull(info)
+
+        // Viewer wird explizit nur mit VIEWER-Rolle hinzugefügt und akzeptiert
+        TaskRepository.updateShareSettings(
+            owner.id,
+            listId,
+            de.kjltowinkler.msapp.data.task.UpdateShareSettingsRequest(
+                privacyMode = de.kjltowinkler.msapp.data.task.TaskPrivacyMode.RESTRICTED,
+                linkRole = de.kjltowinkler.msapp.data.task.TaskMemberRole.VIEWER,
+                members = listOf(
+                    de.kjltowinkler.msapp.data.task.SharedListMemberUpdate(
+                        userId = viewer.id,
+                        role = de.kjltowinkler.msapp.data.task.TaskMemberRole.VIEWER,
+                        status = "ACCEPTED"
+                    )
+                )
+            )
+        )
+        TaskRepository.acceptInvitation(viewer.id, listId)
+
+        // Viewer versucht im Sync, die Aufgabe zu überschreiben und zu löschen -> muss blockiert werden
+        TaskRepository.sync(
+            viewer.id,
+            SyncTasksRequest(
+                tasks = listOf(TaskItem(id = taskId, title = "Manipuliert", listId = listId, updatedAt = System.currentTimeMillis() + 10_000L)),
+                deletedTaskIds = listOf(taskId)
+            )
+        )
+
+        val ownerTasks = TaskRepository.getTasks(owner.id)
+        val preserved = ownerTasks.firstOrNull { it.id == taskId }
+        assertNotNull(preserved, "VIEWER darf keine Aufgaben aus geteilter Liste löschen")
+        assertEquals("Original", preserved.title, "VIEWER darf keine Aufgaben in geteilter Liste überschreiben")
     }
 }
 

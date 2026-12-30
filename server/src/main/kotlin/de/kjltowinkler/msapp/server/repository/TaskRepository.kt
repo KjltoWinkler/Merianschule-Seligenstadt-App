@@ -37,12 +37,12 @@ object TaskRepository {
         subject = DataEncryptionService.decrypt(rs.getString("subject") ?: ""),
         dueDate = rs.getString("due_date") ?: "",
         dueTime = rs.getString("due_time") ?: "",
-        isCompleted = rs.getInt("is_completed") == 1,
+        isCompleted = rs.getBoolean("is_completed"),
         completedDate = DataEncryptionService.decrypt(rs.getString("completed_date") ?: ""),
         createdDate = DataEncryptionService.decrypt(rs.getString("created_date") ?: ""),
         deadlineDate = DataEncryptionService.decrypt(rs.getString("deadline_date") ?: ""),
-        isStarred = rs.getInt("is_starred") == 1,
-        isSchoolTask = rs.getInt("is_school_task") == 1,
+        isStarred = rs.getBoolean("is_starred"),
+        isSchoolTask = rs.getBoolean("is_school_task"),
         listId = rs.getString("list_id") ?: "my_tasks",
         updatedAt = rs.getLong("updated_at")
     )
@@ -75,33 +75,49 @@ object TaskRepository {
         val userClass = user?.className?.ifBlank { "09AR" } ?: "09AR"
         val schoolTasks = SchoolTaskRepository.getSchoolTasksForClass(userClass)
 
-        return DatabaseFactory.query { conn ->
-            if (schoolTasks.isNotEmpty()) {
-                val insertSchoolTaskSql = """
-                    INSERT OR IGNORE INTO tasks (
-                        id, user_id, list_id, title, description, subject, 
-                        due_date, due_time, is_completed, completed_date, 
-                        created_date, deadline_date, is_starred, is_school_task, updated_at
-                    ) VALUES (?, ?, 'my_tasks', ?, ?, ?, ?, ?, 0, '', ?, ?, 0, 1, ?);
-                """.trimIndent()
-                conn.prepareStatement(insertSchoolTaskSql).use { stmt ->
-                    for (st in schoolTasks) {
-                        stmt.setString(1, st.id)
-                        stmt.setString(2, userId)
-                        stmt.setString(3, DataEncryptionService.encrypt(st.title))
-                        stmt.setString(4, DataEncryptionService.encrypt(st.description))
-                        stmt.setString(5, DataEncryptionService.encrypt(st.subject))
-                        stmt.setString(6, st.dueDate)
-                        stmt.setString(7, st.dueTime)
-                        stmt.setString(8, DataEncryptionService.encrypt(st.createdDate))
-                        stmt.setString(9, DataEncryptionService.encrypt(st.deadlineDate))
-                        stmt.setLong(10, st.updatedAt)
-                        stmt.addBatch()
+        if (schoolTasks.isNotEmpty()) {
+            val existingSchoolTaskIds = DatabaseFactory.read { conn ->
+                val ids = mutableSetOf<String>()
+                conn.prepareStatement("SELECT id FROM tasks WHERE user_id = ? AND is_school_task = TRUE;").use { stmt ->
+                    stmt.setString(1, userId)
+                    stmt.executeQuery().use { rs ->
+                        while (rs.next()) ids.add(rs.getString("id"))
                     }
-                    stmt.executeBatch()
+                }
+                ids
+            }
+            val missing = schoolTasks.filter { it.id !in existingSchoolTaskIds }
+            if (missing.isNotEmpty()) {
+                DatabaseFactory.write { conn ->
+                    val insertSchoolTaskSql = """
+                        INSERT INTO tasks (
+                            id, user_id, list_id, title, description, subject, 
+                            due_date, due_time, is_completed, completed_date, 
+                            created_date, deadline_date, is_starred, is_school_task, updated_at
+                        ) VALUES (?, ?, 'my_tasks', ?, ?, ?, ?, ?, FALSE, '', ?, ?, FALSE, TRUE, ?)
+                        ON CONFLICT (school_id, id, user_id) DO NOTHING;
+                    """.trimIndent()
+                    conn.prepareStatement(insertSchoolTaskSql).use { stmt ->
+                        for (st in missing) {
+                            stmt.setString(1, st.id)
+                            stmt.setString(2, userId)
+                            stmt.setString(3, DataEncryptionService.encrypt(st.title))
+                            stmt.setString(4, DataEncryptionService.encrypt(st.description))
+                            stmt.setString(5, DataEncryptionService.encrypt(st.subject))
+                            stmt.setString(6, st.dueDate)
+                            stmt.setString(7, st.dueTime)
+                            stmt.setString(8, DataEncryptionService.encrypt(st.createdDate))
+                            stmt.setString(9, DataEncryptionService.encrypt(st.deadlineDate))
+                            stmt.setLong(10, st.updatedAt)
+                            stmt.addBatch()
+                        }
+                        stmt.executeBatch()
+                    }
                 }
             }
+        }
 
+        return DatabaseFactory.read { conn ->
             val list = mutableListOf<TaskItem>()
             val sql = "SELECT * FROM tasks WHERE user_id = ? AND id NOT LIKE 'sample_%' ORDER BY is_completed ASC, updated_at DESC;"
             conn.prepareStatement(sql).use { stmt ->
@@ -118,7 +134,7 @@ object TaskRepository {
                 SELECT t.* FROM tasks t
                 JOIN shared_task_lists stl ON t.list_id = stl.list_id AND t.user_id = stl.owner_id
                 JOIN shared_task_list_members stlm ON stl.list_id = stlm.list_id
-                WHERE stlm.user_id = ? AND (stlm.status = 'ACCEPTED' OR stlm.status IS NULL) AND t.is_school_task = 0;
+                WHERE stlm.user_id = ? AND (stlm.status = 'ACCEPTED' OR stlm.status IS NULL) AND t.is_school_task = FALSE;
             """.trimIndent()
             conn.prepareStatement(sharedTasksSql).use { stmt ->
                 stmt.setString(1, userId)
@@ -135,7 +151,7 @@ object TaskRepository {
         }
     }
 
-    suspend fun getLists(userId: String): List<TaskList> = DatabaseFactory.query { conn ->
+    suspend fun getLists(userId: String): List<TaskList> = DatabaseFactory.read { conn ->
         val list = mutableListOf<TaskList>()
 
         // 1. Eigene Listen
@@ -204,7 +220,7 @@ object TaskRepository {
         list
     }
 
-    suspend fun upsertTask(userId: String, task: TaskItem): TaskItem = DatabaseFactory.query { conn ->
+    suspend fun upsertTask(userId: String, task: TaskItem): TaskItem = DatabaseFactory.write { conn ->
         val now = if (task.updatedAt > 0L) task.updatedAt else System.currentTimeMillis()
 
         // Prüfen, ob die Aufgabe zu einer geteilten Liste eines anderen Nutzers gehört
@@ -238,7 +254,7 @@ object TaskRepository {
                 due_date, due_time, is_completed, completed_date, 
                 created_date, deadline_date, is_starred, is_school_task, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id, user_id) DO UPDATE SET
+            ON CONFLICT (school_id, id, user_id) DO UPDATE SET
                 list_id = excluded.list_id,
                 title = excluded.title,
                 description = excluded.description,
@@ -264,21 +280,21 @@ object TaskRepository {
             stmt.setString(6, DataEncryptionService.encrypt(task.subject))
             stmt.setString(7, task.dueDate)
             stmt.setString(8, task.dueTime)
-            stmt.setInt(9, if (task.isCompleted) 1 else 0)
+            stmt.setBoolean(9, task.isCompleted)
             stmt.setString(10, DataEncryptionService.encrypt(task.completedDate))
             stmt.setString(11, DataEncryptionService.encrypt(task.createdDate))
             stmt.setString(12, DataEncryptionService.encrypt(task.deadlineDate))
-            stmt.setInt(13, if (task.isStarred) 1 else 0)
-            stmt.setInt(14, if (task.isSchoolTask) 1 else 0)
+            stmt.setBoolean(13, task.isStarred)
+            stmt.setBoolean(14, task.isSchoolTask)
             stmt.setLong(15, now)
             stmt.executeUpdate()
         }
         task.copy(updatedAt = now)
     }
 
-    suspend fun deleteTask(userId: String, taskId: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun deleteTask(userId: String, taskId: String): Boolean = DatabaseFactory.write { conn ->
         var deleted = false
-        val sql = "DELETE FROM tasks WHERE id = ? AND user_id = ? AND (is_school_task = 0 OR id NOT LIKE 'school_task_%');"
+        val sql = "DELETE FROM tasks WHERE id = ? AND user_id = ? AND (is_school_task = FALSE OR id NOT LIKE 'school_task_%');"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, taskId)
             stmt.setString(2, userId)
@@ -292,7 +308,7 @@ object TaskRepository {
                     SELECT stl.list_id FROM shared_task_lists stl
                     JOIN shared_task_list_members stlm ON stl.list_id = stlm.list_id
                     WHERE stlm.user_id = ? AND stlm.role = 'EDITOR' AND (stlm.status = 'ACCEPTED' OR stlm.status IS NULL)
-                ) AND (is_school_task = 0 OR id NOT LIKE 'school_task_%');
+                ) AND (is_school_task = FALSE OR id NOT LIKE 'school_task_%');
             """.trimIndent()
             conn.prepareStatement(sharedDelSql).use { stmt ->
                 stmt.setString(1, taskId)
@@ -303,7 +319,7 @@ object TaskRepository {
         deleted
     }
 
-    suspend fun adminDeleteTask(taskId: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun adminDeleteTask(taskId: String): Boolean = DatabaseFactory.write { conn ->
         val sql = "DELETE FROM tasks WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, taskId)
@@ -319,12 +335,12 @@ object TaskRepository {
         return emptyList()
     }
 
-    suspend fun upsertList(userId: String, list: TaskList): TaskList = DatabaseFactory.query { conn ->
+    suspend fun upsertList(userId: String, list: TaskList): TaskList = DatabaseFactory.write { conn ->
         val now = if (list.updatedAt > 0L) list.updatedAt else System.currentTimeMillis()
         val sql = """
             INSERT INTO task_lists (id, user_id, title, updated_at)
             VALUES (?, ?, ?, ?)
-            ON CONFLICT(id, user_id) DO UPDATE SET
+            ON CONFLICT (school_id, id, user_id) DO UPDATE SET
                 title = excluded.title,
                 updated_at = excluded.updated_at
             WHERE excluded.updated_at >= task_lists.updated_at;
@@ -340,8 +356,8 @@ object TaskRepository {
         list.copy(updatedAt = now)
     }
 
-    suspend fun deleteList(userId: String, listId: String): Boolean = DatabaseFactory.query { conn ->
-        if (listId == "my_tasks") return@query false // Cannot delete default list
+    suspend fun deleteList(userId: String, listId: String): Boolean = DatabaseFactory.write { conn ->
+        if (listId == "my_tasks") return@write false // Cannot delete default list
 
         var isOwner = false
         conn.prepareStatement("SELECT 1 FROM task_lists WHERE id = ? AND user_id = ?;").use { stmt ->
@@ -351,7 +367,7 @@ object TaskRepository {
         }
 
         if (isOwner) {
-            conn.prepareStatement("DELETE FROM tasks WHERE list_id = ? AND user_id = ? AND (is_school_task = 0 OR id NOT LIKE 'school_task_%');").use { stmt ->
+            conn.prepareStatement("DELETE FROM tasks WHERE list_id = ? AND user_id = ? AND (is_school_task = FALSE OR id NOT LIKE 'school_task_%');").use { stmt ->
                 stmt.setString(1, listId)
                 stmt.setString(2, userId)
                 stmt.executeUpdate()
@@ -387,7 +403,7 @@ object TaskRepository {
         val userClass = user?.className?.ifBlank { "09AR" } ?: "09AR"
         val schoolTasks = SchoolTaskRepository.getSchoolTasksForClass(userClass)
 
-        return DatabaseFactory.query { conn ->
+        return DatabaseFactory.write { conn ->
             val now = System.currentTimeMillis()
 
             // 0. Löschungen des Clients in der Datenbank anwenden (Nur offizielle school_task_ Schulaufgaben können vom Client nicht gelöscht werden)
@@ -396,12 +412,12 @@ object TaskRepository {
                     """
                     DELETE FROM tasks
                     WHERE id = ?
-                      AND (is_school_task = 0 OR id NOT LIKE 'school_task_%')
+                      AND (is_school_task = FALSE OR id NOT LIKE 'school_task_%')
                       AND (
                           user_id = ?
                           OR list_id IN (
                               SELECT list_id FROM shared_task_list_members
-                              WHERE user_id = ? AND status = 'ACCEPTED'
+                              WHERE user_id = ? AND role IN ('EDITOR', 'OWNER') AND (status = 'ACCEPTED' OR status IS NULL)
                           )
                       );
                     """.trimIndent()
@@ -450,7 +466,7 @@ object TaskRepository {
                 val listSql = """
                     INSERT INTO task_lists (id, user_id, title, updated_at)
                     VALUES (?, ?, ?, ?)
-                    ON CONFLICT(id, user_id) DO UPDATE SET
+                    ON CONFLICT (school_id, id, user_id) DO UPDATE SET
                         title = excluded.title,
                         updated_at = excluded.updated_at
                     WHERE excluded.updated_at >= task_lists.updated_at;
@@ -471,13 +487,51 @@ object TaskRepository {
             // 2. Upsert tasks from client (reject any legacy sample tasks)
             val cleanTasks = request.tasks.filterNot { it.id.startsWith("sample_") }
             if (cleanTasks.isNotEmpty()) {
+                // Eigentümer & Schreibrechte geteilter Listen einmalig statt N+1 pro Aufgabe laden
+                val candidateListIds = cleanTasks.map { it.listId }.distinct()
+                val sharedOwners = mutableMapOf<String, String>()
+                val writableSharedLists = mutableSetOf<String>()
+                if (candidateListIds.isNotEmpty()) {
+                    val placeholders = candidateListIds.joinToString(",") { "?" }
+                    conn.prepareStatement("SELECT list_id, owner_id FROM shared_task_lists WHERE list_id IN ($placeholders);").use { sStmt ->
+                        candidateListIds.forEachIndexed { idx, lId -> sStmt.setString(idx + 1, lId) }
+                        sStmt.executeQuery().use { sRs ->
+                            while (sRs.next()) {
+                                val lId = sRs.getString("list_id")
+                                val owner = sRs.getString("owner_id")
+                                sharedOwners[lId] = owner
+                                if (owner == userId) writableSharedLists.add(lId)
+                            }
+                        }
+                    }
+                    val foreignSharedIds = sharedOwners.entries.filter { it.value != userId }.map { it.key }
+                    if (foreignSharedIds.isNotEmpty()) {
+                        val mPlaceholders = foreignSharedIds.joinToString(",") { "?" }
+                        conn.prepareStatement(
+                            """
+                            SELECT list_id FROM shared_task_list_members
+                            WHERE list_id IN ($mPlaceholders)
+                              AND user_id = ?
+                              AND role IN ('EDITOR', 'OWNER')
+                              AND (status = 'ACCEPTED' OR status IS NULL);
+                            """.trimIndent()
+                        ).use { mStmt ->
+                            foreignSharedIds.forEachIndexed { idx, lId -> mStmt.setString(idx + 1, lId) }
+                            mStmt.setString(foreignSharedIds.size + 1, userId)
+                            mStmt.executeQuery().use { mRs ->
+                                while (mRs.next()) writableSharedLists.add(mRs.getString("list_id"))
+                            }
+                        }
+                    }
+                }
+
                 val taskSql = """
                     INSERT INTO tasks (
                         id, user_id, list_id, title, description, subject, 
                         due_date, due_time, is_completed, completed_date, 
                         created_date, deadline_date, is_starred, is_school_task, updated_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id, user_id) DO UPDATE SET
+                    ON CONFLICT (school_id, id, user_id) DO UPDATE SET
                         list_id = excluded.list_id,
                         title = excluded.title,
                         description = excluded.description,
@@ -494,16 +548,13 @@ object TaskRepository {
                     WHERE excluded.updated_at >= tasks.updated_at;
                 """.trimIndent()
                 conn.prepareStatement(taskSql).use { stmt ->
+                    var hasBatch = false
                     for (t in cleanTasks) {
-                        var effectiveUserId = userId
-                        conn.prepareStatement("SELECT owner_id FROM shared_task_lists WHERE list_id = ?;").use { sStmt ->
-                            sStmt.setString(1, t.listId)
-                            sStmt.executeQuery().use { sRs ->
-                                if (sRs.next()) {
-                                    effectiveUserId = sRs.getString("owner_id")
-                                }
-                            }
+                        val owner = sharedOwners[t.listId]
+                        if (owner != null && owner != userId && t.listId !in writableSharedLists) {
+                            continue // Scope-Prüfung: keine Schreibberechtigung für fremde/schreibgeschützte geteilte Liste
                         }
+                        val effectiveUserId = owner ?: userId
 
                         val updateTime = if (t.updatedAt > 0L) t.updatedAt else now
                         stmt.setString(1, t.id)
@@ -514,27 +565,29 @@ object TaskRepository {
                         stmt.setString(6, DataEncryptionService.encrypt(t.subject))
                         stmt.setString(7, t.dueDate)
                         stmt.setString(8, t.dueTime)
-                        stmt.setInt(9, if (t.isCompleted) 1 else 0)
+                        stmt.setBoolean(9, t.isCompleted)
                         stmt.setString(10, DataEncryptionService.encrypt(t.completedDate))
                         stmt.setString(11, DataEncryptionService.encrypt(t.createdDate))
                         stmt.setString(12, DataEncryptionService.encrypt(t.deadlineDate))
-                        stmt.setInt(13, if (t.isStarred) 1 else 0)
-                        stmt.setInt(14, if (t.isSchoolTask) 1 else 0)
+                        stmt.setBoolean(13, t.isStarred)
+                        stmt.setBoolean(14, t.isSchoolTask)
                         stmt.setLong(15, updateTime)
                         stmt.addBatch()
+                        hasBatch = true
                     }
-                    stmt.executeBatch()
+                    if (hasBatch) stmt.executeBatch()
                 }
             }
 
             // 2.5 Sicherstellen, dass alle Schulaufgaben für die Klasse des Schülers vorhanden sind
             if (schoolTasks.isNotEmpty()) {
                 val insertSchoolTaskSql = """
-                    INSERT OR IGNORE INTO tasks (
+                    INSERT INTO tasks (
                         id, user_id, list_id, title, description, subject, 
                         due_date, due_time, is_completed, completed_date, 
                         created_date, deadline_date, is_starred, is_school_task, updated_at
-                    ) VALUES (?, ?, 'my_tasks', ?, ?, ?, ?, ?, 0, '', ?, ?, 0, 1, ?);
+                    ) VALUES (?, ?, 'my_tasks', ?, ?, ?, ?, ?, FALSE, '', ?, ?, FALSE, TRUE, ?)
+                    ON CONFLICT (school_id, id, user_id) DO NOTHING;
                 """.trimIndent()
                 conn.prepareStatement(insertSchoolTaskSql).use { stmt ->
                     for (st in schoolTasks) {
@@ -568,7 +621,7 @@ object TaskRepository {
                 SELECT t.* FROM tasks t
                 JOIN shared_task_lists stl ON t.list_id = stl.list_id AND t.user_id = stl.owner_id
                 JOIN shared_task_list_members stlm ON stl.list_id = stlm.list_id
-                WHERE stlm.user_id = ? AND t.is_school_task = 0;
+                WHERE stlm.user_id = ? AND t.is_school_task = FALSE;
             """.trimIndent()
             conn.prepareStatement(sharedTasksSql).use { stmt ->
                 stmt.setString(1, userId)
@@ -680,7 +733,7 @@ object TaskRepository {
             ownerId = userId
             listTitle = "Meine Aufgaben"
             val now = System.currentTimeMillis()
-            conn.prepareStatement("INSERT OR IGNORE INTO task_lists (id, user_id, title, updated_at) VALUES ('my_tasks', ?, 'Meine Aufgaben', ?);").use { stmt ->
+            conn.prepareStatement("INSERT INTO task_lists (id, user_id, title, updated_at) VALUES ('my_tasks', ?, 'Meine Aufgaben', ?) ON CONFLICT (school_id, id, user_id) DO NOTHING;").use { stmt ->
                 stmt.setString(1, userId)
                 stmt.setLong(2, now)
                 stmt.executeUpdate()
@@ -822,13 +875,13 @@ data class ShareSettingsUpdateResult(
         listId: String,
         request: UpdateShareSettingsRequest
     ): ShareSettingsUpdateResult? {
-        val resultPair = DatabaseFactory.query { conn ->
+        val resultPair = DatabaseFactory.write { conn ->
             val isOwner = conn.prepareStatement("SELECT 1 FROM task_lists WHERE id = ? AND user_id = ?;").use { stmt ->
                 stmt.setString(1, listId)
                 stmt.setString(2, userId)
                 stmt.executeQuery().use { rs -> rs.next() }
             }
-            if (!isOwner) return@query null
+            if (!isOwner) return@write null
 
             val now = System.currentTimeMillis()
             val updateSql = """
@@ -871,7 +924,7 @@ data class ShareSettingsUpdateResult(
             val upsertMemberSql = """
                 INSERT INTO shared_task_list_members (list_id, user_id, role, added_at, status)
                 VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(list_id, user_id) DO UPDATE SET
+                ON CONFLICT (school_id, list_id, user_id) DO UPDATE SET
                     role = excluded.role;
             """.trimIndent()
             conn.prepareStatement(upsertMemberSql).use { stmt ->
@@ -897,8 +950,17 @@ data class ShareSettingsUpdateResult(
         return ShareSettingsUpdateResult(info, resultPair.first, resultPair.second)
     }
 
-    suspend fun getPendingInvitations(userId: String): List<SharedListInvitation> = DatabaseFactory.query { conn ->
-        val list = mutableListOf<SharedListInvitation>()
+    suspend fun getPendingInvitations(userId: String): List<SharedListInvitation> = DatabaseFactory.read { conn ->
+        data class PendingRow(
+            val listId: String,
+            val title: String,
+            val ownerId: String,
+            val ownerName: String,
+            val shareToken: String,
+            val role: TaskMemberRole,
+            val addedAt: Long
+        )
+        val pendingRows = mutableListOf<PendingRow>()
         val sql = """
             SELECT stlm.list_id, tl.title, stl.owner_id, u.full_name as owner_name, stl.share_token, stlm.role, stlm.added_at
             FROM shared_task_list_members stlm
@@ -912,43 +974,58 @@ data class ShareSettingsUpdateResult(
             stmt.setString(1, userId)
             stmt.executeQuery().use { rs ->
                 while (rs.next()) {
-                    val listId = rs.getString("list_id")
-                    val title = DataEncryptionService.decrypt(rs.getString("title"))
-                    val ownerId = rs.getString("owner_id")
-                    val ownerName = rs.getString("owner_name")
-                    val shareToken = rs.getString("share_token")
-                    val role = runCatching { TaskMemberRole.valueOf(rs.getString("role")) }.getOrDefault(TaskMemberRole.VIEWER)
-                    val addedAt = rs.getLong("added_at")
-
-                    val previewTasks = mutableListOf<TaskItem>()
-                    conn.prepareStatement("SELECT * FROM tasks WHERE list_id = ? AND is_school_task = 0 ORDER BY is_completed ASC, updated_at DESC LIMIT 3;").use { tStmt ->
-                        tStmt.setString(1, listId)
-                        tStmt.executeQuery().use { tRs ->
-                            while (tRs.next()) {
-                                previewTasks.add(mapTask(tRs))
-                            }
-                        }
-                    }
-
-                    list.add(
-                        SharedListInvitation(
-                            listId = listId,
-                            title = title,
-                            ownerId = ownerId,
-                            ownerName = ownerName,
-                            shareToken = shareToken,
-                            role = role,
-                            createdAt = addedAt,
-                            previewTasks = previewTasks
+                    pendingRows.add(
+                        PendingRow(
+                            listId = rs.getString("list_id"),
+                            title = DataEncryptionService.decrypt(rs.getString("title")),
+                            ownerId = rs.getString("owner_id"),
+                            ownerName = rs.getString("owner_name"),
+                            shareToken = rs.getString("share_token"),
+                            role = runCatching { TaskMemberRole.valueOf(rs.getString("role")) }.getOrDefault(TaskMemberRole.VIEWER),
+                            addedAt = rs.getLong("added_at")
                         )
                     )
                 }
             }
         }
-        list
+        if (pendingRows.isEmpty()) return@read emptyList()
+
+        // Vorschau-Aufgaben für alle Einladungen in einer Abfrage laden statt N+1
+        val previewByList = mutableMapOf<String, MutableList<TaskItem>>()
+        val placeholders = pendingRows.joinToString(",") { "?" }
+        val previewSql = """
+            SELECT * FROM tasks
+            WHERE list_id IN ($placeholders) AND is_school_task = FALSE
+            ORDER BY is_completed ASC, updated_at DESC;
+        """.trimIndent()
+        conn.prepareStatement(previewSql).use { tStmt ->
+            pendingRows.forEachIndexed { idx, row -> tStmt.setString(idx + 1, row.listId) }
+            tStmt.executeQuery().use { tRs ->
+                while (tRs.next()) {
+                    val lId = tRs.getString("list_id")
+                    val bucket = previewByList.getOrPut(lId) { mutableListOf() }
+                    if (bucket.size < 3) {
+                        bucket.add(mapTask(tRs))
+                    }
+                }
+            }
+        }
+
+        pendingRows.map { row ->
+            SharedListInvitation(
+                listId = row.listId,
+                title = row.title,
+                ownerId = row.ownerId,
+                ownerName = row.ownerName,
+                shareToken = row.shareToken,
+                role = row.role,
+                createdAt = row.addedAt,
+                previewTasks = previewByList[row.listId].orEmpty()
+            )
+        }
     }
 
-    suspend fun acceptInvitation(userId: String, listId: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun acceptInvitation(userId: String, listId: String): Boolean = DatabaseFactory.write { conn ->
         val count = conn.prepareStatement("UPDATE shared_task_list_members SET status = 'ACCEPTED' WHERE list_id = ? AND user_id = ? AND status = 'PENDING';").use { stmt ->
             stmt.setString(1, listId)
             stmt.setString(2, userId)
@@ -957,7 +1034,7 @@ data class ShareSettingsUpdateResult(
         count > 0
     }
 
-    suspend fun declineInvitation(userId: String, listId: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun declineInvitation(userId: String, listId: String): Boolean = DatabaseFactory.write { conn ->
         val count = conn.prepareStatement("DELETE FROM shared_task_list_members WHERE list_id = ? AND user_id = ? AND status = 'PENDING';").use { stmt ->
             stmt.setString(1, listId)
             stmt.setString(2, userId)
@@ -966,13 +1043,13 @@ data class ShareSettingsUpdateResult(
         count > 0
     }
 
-    suspend fun leaveSharedList(userId: String, listId: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun leaveSharedList(userId: String, listId: String): Boolean = DatabaseFactory.write { conn ->
         val isOwner = conn.prepareStatement("SELECT 1 FROM shared_task_lists WHERE list_id = ? AND owner_id = ?;").use { stmt ->
             stmt.setString(1, listId)
             stmt.setString(2, userId)
             stmt.executeQuery().use { rs -> rs.next() }
         }
-        if (isOwner) return@query false
+        if (isOwner) return@write false
 
         val count = conn.prepareStatement("DELETE FROM shared_task_list_members WHERE list_id = ? AND user_id = ?;").use { stmt ->
             stmt.setString(1, listId)
@@ -982,7 +1059,7 @@ data class ShareSettingsUpdateResult(
         count > 0
     }
 
-    suspend fun getSharedListOwnerId(listId: String): String? = DatabaseFactory.query { conn ->
+    suspend fun getSharedListOwnerId(listId: String): String? = DatabaseFactory.read { conn ->
         conn.prepareStatement("SELECT owner_id FROM shared_task_lists WHERE list_id = ?;").use { stmt ->
             stmt.setString(1, listId)
             stmt.executeQuery().use { rs ->
@@ -991,7 +1068,7 @@ data class ShareSettingsUpdateResult(
         }
     }
 
-    suspend fun getSharedListByToken(token: String, callerUserId: String?): SharedListDetailsDto? = DatabaseFactory.query { conn ->
+    suspend fun getSharedListByToken(token: String, callerUserId: String?): SharedListDetailsDto? = DatabaseFactory.read { conn ->
         var listId: String? = null
         var ownerId: String? = null
         var privacyMode = TaskPrivacyMode.RESTRICTED
@@ -1008,8 +1085,8 @@ data class ShareSettingsUpdateResult(
                 }
             }
         }
-        val targetListId = listId ?: return@query null
-        val effOwnerId = ownerId ?: return@query null
+        val targetListId = listId ?: return@read null
+        val effOwnerId = ownerId ?: return@read null
 
         var callerRole: TaskMemberRole? = null
         if (callerUserId != null) {
@@ -1030,9 +1107,9 @@ data class ShareSettingsUpdateResult(
 
         if (callerRole == null) {
             when (privacyMode) {
-                TaskPrivacyMode.RESTRICTED -> return@query null
+                TaskPrivacyMode.RESTRICTED -> return@read null
                 TaskPrivacyMode.SCHOOL_USERS -> {
-                    if (callerUserId == null) return@query null
+                    if (callerUserId == null) return@read null
                     callerRole = linkRole
                 }
                 TaskPrivacyMode.ANYONE_WITH_LINK -> {
@@ -1061,7 +1138,7 @@ data class ShareSettingsUpdateResult(
         }
 
         val tasks = mutableListOf<TaskItem>()
-        val sql = "SELECT * FROM tasks WHERE list_id = ? AND is_school_task = 0 ORDER BY is_completed ASC, updated_at DESC;"
+        val sql = "SELECT * FROM tasks WHERE list_id = ? AND is_school_task = FALSE ORDER BY is_completed ASC, updated_at DESC;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, targetListId)
             stmt.executeQuery().use { rs ->
@@ -1091,7 +1168,7 @@ data class ShareSettingsUpdateResult(
         )
     }
 
-    suspend fun joinSharedList(token: String, userId: String): SharedListJoinResponse = DatabaseFactory.query { conn ->
+    suspend fun joinSharedList(token: String, userId: String): SharedListJoinResponse = DatabaseFactory.write { conn ->
         var listId: String? = null
         var ownerId: String? = null
         var privacyMode = TaskPrivacyMode.RESTRICTED
@@ -1109,8 +1186,8 @@ data class ShareSettingsUpdateResult(
             }
         }
 
-        val targetListId = listId ?: return@query SharedListJoinResponse(false, "Geteilte Liste nicht gefunden.")
-        val effOwnerId = ownerId ?: return@query SharedListJoinResponse(false, "Eigentümer nicht gefunden.")
+        val targetListId = listId ?: return@write SharedListJoinResponse(false, "Geteilte Liste nicht gefunden.")
+        val effOwnerId = ownerId ?: return@write SharedListJoinResponse(false, "Eigentümer nicht gefunden.")
 
         if (userId == effOwnerId) {
             var title = "Meine Aufgaben"
@@ -1120,7 +1197,7 @@ data class ShareSettingsUpdateResult(
                     if (rs.next()) title = DataEncryptionService.decrypt(rs.getString("title"))
                 }
             }
-            return@query SharedListJoinResponse(
+            return@write SharedListJoinResponse(
                 success = true,
                 message = "Du bist der Eigentümer dieser Liste.",
                 list = TaskList(id = targetListId, title = title, isShared = true, shareToken = token, ownerId = effOwnerId, role = TaskMemberRole.OWNER)
@@ -1147,10 +1224,10 @@ data class ShareSettingsUpdateResult(
             existingRole
         } else {
             if (privacyMode == TaskPrivacyMode.RESTRICTED) {
-                return@query SharedListJoinResponse(false, "Diese Liste ist eingeschränkt. Bitte den Eigentümer um Freigabe.")
+                return@write SharedListJoinResponse(false, "Diese Liste ist eingeschränkt. Bitte den Eigentümer um Freigabe.")
             }
             val now = System.currentTimeMillis()
-            conn.prepareStatement("INSERT OR REPLACE INTO shared_task_list_members (list_id, user_id, role, added_at, status) VALUES (?, ?, ?, ?, 'ACCEPTED');").use { stmt ->
+            conn.prepareStatement("INSERT INTO shared_task_list_members (list_id, user_id, role, added_at, status) VALUES (?, ?, ?, ?, 'ACCEPTED') ON CONFLICT (school_id, list_id, user_id) DO UPDATE SET role = excluded.role, added_at = excluded.added_at, status = 'ACCEPTED';").use { stmt ->
                 stmt.setString(1, targetListId)
                 stmt.setString(2, userId)
                 stmt.setString(3, linkRole.name)
@@ -1176,7 +1253,7 @@ data class ShareSettingsUpdateResult(
         }
 
         val tasks = mutableListOf<TaskItem>()
-        conn.prepareStatement("SELECT * FROM tasks WHERE list_id = ? AND is_school_task = 0 ORDER BY is_completed ASC, updated_at DESC;").use { stmt ->
+        conn.prepareStatement("SELECT * FROM tasks WHERE list_id = ? AND is_school_task = FALSE ORDER BY is_completed ASC, updated_at DESC;").use { stmt ->
             stmt.setString(1, targetListId)
             stmt.executeQuery().use { rs ->
                 while (rs.next()) tasks.add(mapTask(rs))
@@ -1199,7 +1276,7 @@ data class ShareSettingsUpdateResult(
         )
     }
 
-    suspend fun getSharedListMemberAndOwnerIds(listId: String): List<String> = DatabaseFactory.query { conn ->
+    suspend fun getSharedListMemberAndOwnerIds(listId: String): List<String> = DatabaseFactory.read { conn ->
         val ids = mutableListOf<String>()
         conn.prepareStatement("SELECT owner_id FROM shared_task_lists WHERE list_id = ?;").use { stmt ->
             stmt.setString(1, listId)
@@ -1216,7 +1293,7 @@ data class ShareSettingsUpdateResult(
         ids.distinct()
     }
 
-    suspend fun countTasks(): Int = DatabaseFactory.query { conn ->
+    suspend fun countTasks(): Int = DatabaseFactory.read { conn ->
         val sql = "SELECT COUNT(*) FROM tasks;"
         conn.createStatement().use { stmt ->
             stmt.executeQuery(sql).use { rs ->

@@ -17,7 +17,7 @@ import java.sql.ResultSet
 object TimetableServerRepository {
 
     private val json = Json {
-        prettyPrint = true
+        prettyPrint = false
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
@@ -39,7 +39,7 @@ object TimetableServerRepository {
         }
     }
 
-    suspend fun getClassTimetable(className: String): ClassTimetableDto = DatabaseFactory.query { conn ->
+    suspend fun getClassTimetable(className: String): ClassTimetableDto = DatabaseFactory.read { conn ->
         val trimmed = className.trim()
         val queryClass = trimmed.lowercase()
 
@@ -126,41 +126,35 @@ object TimetableServerRepository {
         rawJsonContent: String? = null
     ): Int {
         val schoolId = currentSchoolId()
-        return DatabaseFactory.query(schoolId) { conn ->
         val now = System.currentTimeMillis()
         val normalizedClass = className.trim().uppercase()
-
-        conn.autoCommit = false
-        var count = 0
-        try {
+        val count = DatabaseFactory.write(schoolId) { conn ->
             conn.prepareStatement("DELETE FROM timetables WHERE class_name = ?;").use { stmt ->
                 stmt.setString(1, normalizedClass)
                 stmt.executeUpdate()
             }
 
-            val sql = "INSERT INTO timetables (class_name, day_id, lessons_json, valid_for, updated_at) VALUES (?, ?, ?, ?, ?);"
-            conn.prepareStatement(sql).use { stmt ->
-                for ((dayId, lessons) in days) {
-                    val normalizedLessons = lessons.map { it.copy(subject = TimetableRepository.resolveSubjectName(it.subject)) }
-                    stmt.setString(1, normalizedClass)
-                    stmt.setString(2, dayId)
-                    stmt.setString(3, json.encodeToString(normalizedLessons))
-                    stmt.setString(4, validFor)
-                    stmt.setLong(5, now)
-                    stmt.addBatch()
-                    count += normalizedLessons.size
+            var total = 0
+            if (days.isNotEmpty()) {
+                val sql = "INSERT INTO timetables (class_name, day_id, lessons_json, valid_for, updated_at) VALUES (?, ?, ?, ?, ?);"
+                conn.prepareStatement(sql).use { stmt ->
+                    for ((dayId, lessons) in days) {
+                        val normalizedLessons = lessons.map { it.copy(subject = TimetableRepository.resolveSubjectName(it.subject)) }
+                        stmt.setString(1, normalizedClass)
+                        stmt.setString(2, dayId)
+                        stmt.setString(3, json.encodeToString(normalizedLessons))
+                        stmt.setString(4, validFor)
+                        stmt.setLong(5, now)
+                        stmt.addBatch()
+                        total += normalizedLessons.size
+                    }
+                    stmt.executeBatch()
                 }
-                stmt.executeBatch()
             }
-            conn.commit()
-        } catch (e: Exception) {
-            conn.rollback()
-            throw e
-        } finally {
-            conn.autoCommit = true
+            total
         }
 
-        // Persist file backup to disk
+        // Datei-Backup außerhalb der DB-Transaktion speichern, um das Write-Lock nicht durch Disk-I/O zu verlängern
         try {
             val textToSave = rawJsonContent ?: json.encodeToString(
                 ClassTimetableDto(className = normalizedClass, days = days, lastUpdated = now, validFor = validFor)
@@ -170,11 +164,10 @@ object TimetableServerRepository {
             println("Fehler beim Speichern der timetable_${normalizedClass}.json: ${e.message}")
         }
 
-        count
-        }
+        return count
     }
 
-    suspend fun getAllClassesWithTimetables(): List<ClassTimetableSummary> = DatabaseFactory.query { conn ->
+    suspend fun getAllClassesWithTimetables(): List<ClassTimetableSummary> = DatabaseFactory.read { conn ->
         val sql = """
             SELECT class_name, valid_for, MAX(updated_at) as last_updated, COUNT(day_id) as day_count 
             FROM timetables 
@@ -201,18 +194,18 @@ object TimetableServerRepository {
 
     suspend fun deleteClassTimetable(className: String): Boolean {
         val schoolId = currentSchoolId()
-        return DatabaseFactory.query(schoolId) { conn ->
-            val normalized = className.trim().uppercase()
-            val deleted = conn.prepareStatement("DELETE FROM timetables WHERE upper(class_name) = ?;").use { stmt ->
+        val normalized = className.trim().uppercase()
+        val deleted = DatabaseFactory.write(schoolId) { conn ->
+            conn.prepareStatement("DELETE FROM timetables WHERE upper(class_name) = ?;").use { stmt ->
                 stmt.setString(1, normalized)
                 stmt.executeUpdate() > 0
             }
-            try {
-                val file = getJsonFile(normalized, schoolId)
-                if (file.exists()) file.delete()
-            } catch (_: Exception) {}
-            deleted
         }
+        try {
+            val file = getJsonFile(normalized, schoolId)
+            if (file.exists()) file.delete()
+        } catch (_: Exception) {}
+        return deleted
     }
 
     fun normalizeTeacherAvatarKey(code: String): String {
@@ -360,7 +353,7 @@ object TimetableServerRepository {
         return "$foundPortraits Porträts auf der Schulwebsite gefunden, $imported mit dem Lehrerverzeichnis verknüpft."
     }
 
-    suspend fun getCount(): Int = DatabaseFactory.query { conn ->
+    suspend fun getCount(): Int = DatabaseFactory.read { conn ->
         val sql = "SELECT COUNT(*) FROM timetables;"
         conn.createStatement().use { stmt ->
             stmt.executeQuery(sql).use { rs ->

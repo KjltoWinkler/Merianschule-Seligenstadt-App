@@ -68,8 +68,8 @@ object UserRepository {
     }
 
     private fun mapResultSet(rs: ResultSet): UserRecord {
-        val hasCustom = runCatching { rs.getInt("has_custom_password") == 1 }.getOrDefault(true)
-        val is2fa = runCatching { rs.getInt("is_two_factor_enabled") == 1 }.getOrDefault(false)
+        val hasCustom = runCatching { rs.getBoolean("has_custom_password") }.getOrDefault(true)
+        val is2fa = runCatching { rs.getBoolean("is_two_factor_enabled") }.getOrDefault(false)
         val sId = runCatching { rs.getString("student_id") ?: "" }.getOrDefault("")
         val secret = runCatching { rs.getString("two_factor_secret")?.let { DataEncryptionService.decrypt(it) } }.getOrNull()
         val tempSecret = runCatching { rs.getString("two_factor_temp_secret")?.let { DataEncryptionService.decrypt(it) } }.getOrNull()
@@ -107,11 +107,11 @@ object UserRepository {
         )
     }
 
-    suspend fun findByUsernameOrEmail(identifier: String): UserRecord? = DatabaseFactory.query { conn ->
+    suspend fun findByUsernameOrEmail(identifier: String): UserRecord? = DatabaseFactory.read { conn ->
         findByUsernameOrEmailSync(conn, identifier)
     }
 
-    suspend fun findById(id: String): UserRecord? = DatabaseFactory.query { conn ->
+    suspend fun findById(id: String): UserRecord? = DatabaseFactory.read { conn ->
         val sql = "SELECT * FROM users WHERE id = ? LIMIT 1;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, id)
@@ -127,7 +127,7 @@ object UserRepository {
         hasCustomPassword: Boolean = true,
         isTwoFactorEnabled: Boolean = false,
         studentId: String = ""
-    ): UserRecord = DatabaseFactory.query { conn ->
+    ): UserRecord = DatabaseFactory.write { conn ->
         val existing = findByUsernameOrEmailSync(conn, request.username) ?: findByUsernameOrEmailSync(conn, request.email)
         if (existing != null) {
             throw IllegalArgumentException("Benutzername oder E-Mail ist bereits vergeben.")
@@ -174,9 +174,9 @@ object UserRepository {
             stmt.setLong(11, request.avatarColorHex)
             stmt.setString(12, request.avatarUrl)
             stmt.setString(13, role)
-            stmt.setInt(14, if (hasCustomPassword) 1 else 0)
+            stmt.setBoolean(14, hasCustomPassword)
             stmt.setString(15, encryptedInitialPassword)
-            stmt.setInt(16, if (isTwoFactorEnabled) 1 else 0)
+            stmt.setBoolean(16, isTwoFactorEnabled)
             stmt.setString(17, finalStudentId)
             stmt.setLong(18, now)
             stmt.setLong(19, now)
@@ -184,7 +184,7 @@ object UserRepository {
         }
 
         // Initialize default task list for user
-        val listSql = "INSERT OR IGNORE INTO task_lists (id, user_id, title, updated_at) VALUES ('my_tasks', ?, 'Meine Aufgaben', ?);"
+        val listSql = "INSERT INTO task_lists (id, user_id, title, updated_at) VALUES ('my_tasks', ?, 'Meine Aufgaben', ?) ON CONFLICT (school_id, id, user_id) DO NOTHING;"
         conn.prepareStatement(listSql).use { stmt ->
             stmt.setString(1, id)
             stmt.setLong(2, now)
@@ -214,11 +214,11 @@ object UserRepository {
         )
     }
 
-    suspend fun setHasCustomPassword(userId: String, hasCustom: Boolean): Boolean = DatabaseFactory.query { conn ->
+    suspend fun setHasCustomPassword(userId: String, hasCustom: Boolean): Boolean = DatabaseFactory.write { conn ->
         val sql = if (hasCustom) {
-            "UPDATE users SET has_custom_password = 1, initial_password = NULL, updated_at = ? WHERE id = ?;"
+            "UPDATE users SET has_custom_password = TRUE, initial_password = NULL, updated_at = ? WHERE id = ?;"
         } else {
-            "UPDATE users SET has_custom_password = 0, updated_at = ? WHERE id = ?;"
+            "UPDATE users SET has_custom_password = FALSE, updated_at = ? WHERE id = ?;"
         }
         conn.prepareStatement(sql).use { stmt ->
             stmt.setLong(1, System.currentTimeMillis())
@@ -227,17 +227,17 @@ object UserRepository {
         }
     }
 
-    suspend fun setTwoFactorEnabled(userId: String, enabled: Boolean): Boolean = DatabaseFactory.query { conn ->
+    suspend fun setTwoFactorEnabled(userId: String, enabled: Boolean): Boolean = DatabaseFactory.write { conn ->
         val sql = "UPDATE users SET is_two_factor_enabled = ?, updated_at = ? WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
-            stmt.setInt(1, if (enabled) 1 else 0)
+            stmt.setBoolean(1, enabled)
             stmt.setLong(2, System.currentTimeMillis())
             stmt.setString(3, userId)
             stmt.executeUpdate() > 0
         }
     }
 
-    suspend fun setTwoFactorTempSecret(userId: String, tempSecret: String?): Boolean = DatabaseFactory.query { conn ->
+    suspend fun setTwoFactorTempSecret(userId: String, tempSecret: String?): Boolean = DatabaseFactory.write { conn ->
         val sql = "UPDATE users SET two_factor_temp_secret = ?, updated_at = ? WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, tempSecret?.let { DataEncryptionService.encrypt(it) })
@@ -247,8 +247,8 @@ object UserRepository {
         }
     }
 
-    suspend fun activateTwoFactor(userId: String, secret: String): Boolean = DatabaseFactory.query { conn ->
-        val sql = "UPDATE users SET is_two_factor_enabled = 1, two_factor_secret = ?, two_factor_temp_secret = NULL, updated_at = ? WHERE id = ?;"
+    suspend fun activateTwoFactor(userId: String, secret: String): Boolean = DatabaseFactory.write { conn ->
+        val sql = "UPDATE users SET is_two_factor_enabled = TRUE, two_factor_secret = ?, two_factor_temp_secret = NULL, updated_at = ? WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, DataEncryptionService.encrypt(secret))
             stmt.setLong(2, System.currentTimeMillis())
@@ -257,8 +257,8 @@ object UserRepository {
         }
     }
 
-    suspend fun disableTwoFactor(userId: String): Boolean = DatabaseFactory.query { conn ->
-        val sql = "UPDATE users SET is_two_factor_enabled = 0, two_factor_secret = NULL, two_factor_temp_secret = NULL, updated_at = ? WHERE id = ?;"
+    suspend fun disableTwoFactor(userId: String): Boolean = DatabaseFactory.write { conn ->
+        val sql = "UPDATE users SET is_two_factor_enabled = FALSE, two_factor_secret = NULL, two_factor_temp_secret = NULL, updated_at = ? WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setLong(1, System.currentTimeMillis())
             stmt.setString(2, userId)
@@ -283,8 +283,8 @@ object UserRepository {
         }
     }
 
-    suspend fun updateProfile(userId: String, request: UpdateProfileRequest): UserProfileDto? = DatabaseFactory.query { conn ->
-        val current = findByIdSync(conn, userId) ?: return@query null
+    suspend fun updateProfile(userId: String, request: UpdateProfileRequest): UserProfileDto? = DatabaseFactory.write { conn ->
+        val current = findByIdSync(conn, userId) ?: return@write null
         val now = System.currentTimeMillis()
 
         val newFullName = request.fullName ?: current.fullName
@@ -332,8 +332,8 @@ object UserRepository {
         )
     }
 
-    suspend fun updateAvatar(userId: String, avatarType: String, avatarUrl: String?): UserProfileDto? = DatabaseFactory.query { conn ->
-        val current = findByIdSync(conn, userId) ?: return@query null
+    suspend fun updateAvatar(userId: String, avatarType: String, avatarUrl: String?): UserProfileDto? = DatabaseFactory.write { conn ->
+        val current = findByIdSync(conn, userId) ?: return@write null
         val now = System.currentTimeMillis()
         val sql = "UPDATE users SET avatar_type = ?, avatar_url = ?, updated_at = ? WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
@@ -350,8 +350,8 @@ object UserRepository {
         ).toDto()
     }
 
-    suspend fun updatePassword(userId: String, newPasswordHash: String, newPasswordSalt: String): Boolean = DatabaseFactory.query { conn ->
-        val sql = "UPDATE users SET password_hash = ?, password_salt = ?, has_custom_password = 1, initial_password = NULL, updated_at = ? WHERE id = ?;"
+    suspend fun updatePassword(userId: String, newPasswordHash: String, newPasswordSalt: String): Boolean = DatabaseFactory.write { conn ->
+        val sql = "UPDATE users SET password_hash = ?, password_salt = ?, has_custom_password = TRUE, initial_password = NULL, updated_at = ? WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, newPasswordHash)
             stmt.setString(2, newPasswordSalt)
@@ -361,7 +361,7 @@ object UserRepository {
         }
     }
 
-    suspend fun countUsers(): Int = DatabaseFactory.query { conn ->
+    suspend fun countUsers(): Int = DatabaseFactory.read { conn ->
         val sql = "SELECT COUNT(*) FROM users;"
         conn.createStatement().use { stmt ->
             stmt.executeQuery(sql).use { rs ->
@@ -370,7 +370,7 @@ object UserRepository {
         }
     }
 
-    suspend fun getAllUsers(): List<UserProfileDto> = DatabaseFactory.query { conn ->
+    suspend fun getAllUsers(): List<UserProfileDto> = DatabaseFactory.read { conn ->
         val sql = "SELECT * FROM users ORDER BY created_at DESC;"
         conn.createStatement().use { stmt ->
             stmt.executeQuery(sql).use { rs ->
@@ -393,8 +393,8 @@ object UserRepository {
         classTeacher: String? = null,
         studentId: String? = null,
         role: String? = null
-    ): UserProfileDto? = DatabaseFactory.query { conn ->
-        val current = findByIdSync(conn, userId) ?: return@query null
+    ): UserProfileDto? = DatabaseFactory.write { conn ->
+        val current = findByIdSync(conn, userId) ?: return@write null
         val now = System.currentTimeMillis()
 
         val newUsername = username?.trim() ?: current.username
@@ -481,7 +481,7 @@ object UserRepository {
         ).toDto()
     }
 
-    suspend fun deleteUser(id: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun deleteUser(id: String): Boolean = DatabaseFactory.write { conn ->
         val sql = "DELETE FROM users WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, id)
@@ -489,12 +489,12 @@ object UserRepository {
         }
     }
 
-    suspend fun resetPassword(userId: String, newPasswordPlain: String): Boolean = DatabaseFactory.query { conn ->
+    suspend fun resetPassword(userId: String, newPasswordPlain: String): Boolean = DatabaseFactory.write { conn ->
         val salt = PasswordHasher.generateSalt()
         val hash = PasswordHasher.hashPassword(newPasswordPlain, salt)
         val encryptedInitial = DataEncryptionService.encrypt(newPasswordPlain)
         val now = System.currentTimeMillis()
-        val sql = "UPDATE users SET password_hash = ?, password_salt = ?, has_custom_password = 0, initial_password = ?, updated_at = ? WHERE id = ?;"
+        val sql = "UPDATE users SET password_hash = ?, password_salt = ?, has_custom_password = FALSE, initial_password = ?, updated_at = ? WHERE id = ?;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, hash)
             stmt.setString(2, salt)
@@ -505,7 +505,7 @@ object UserRepository {
         }
     }
 
-    suspend fun getSuggestedUsers(currentUserId: String): List<UserSearchResultDto> = DatabaseFactory.query { conn ->
+    suspend fun getSuggestedUsers(currentUserId: String): List<UserSearchResultDto> = DatabaseFactory.read { conn ->
         val sql = """
             SELECT id, username, full_name, class_name, avatar_type, avatar_color_hex, avatar_url, role 
             FROM users 
@@ -536,9 +536,9 @@ object UserRepository {
         }
     }
 
-    suspend fun searchUsers(query: String, currentUserId: String): List<UserSearchResultDto> = DatabaseFactory.query { conn ->
+    suspend fun searchUsers(query: String, currentUserId: String): List<UserSearchResultDto> = DatabaseFactory.read { conn ->
         val trimmed = query.trim().lowercase()
-        if (trimmed.isEmpty()) return@query emptyList()
+        if (trimmed.isEmpty()) return@read emptyList()
         val sql = """
             SELECT id, username, full_name, class_name, avatar_type, avatar_color_hex, avatar_url, role 
             FROM users 
