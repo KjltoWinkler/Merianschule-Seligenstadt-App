@@ -45,6 +45,7 @@ fun main() {
     println("Admin Key set: ${ServerConfig.adminKey.isNotBlank()}")
     println("==================================================")
 
+    ServerConfig.validateProductionSecrets()
     DatabaseFactory.init()
 
     runBlocking {
@@ -56,7 +57,8 @@ fun main() {
         // Ensure default admin user exists
         val existingAdmin = UserRepository.findByUsernameOrEmail("admin")
         if (existingAdmin == null) {
-            val adminPassword = System.getenv("ADMIN_DEFAULT_PASSWORD") ?: "MerianAdmin2026!"
+            val adminPassword = System.getenv("ADMIN_DEFAULT_PASSWORD")?.takeIf { it.isNotBlank() }
+                ?: error("ADMIN_DEFAULT_PASSWORD muss gesetzt sein, um den initialen Admin-Account anzulegen.")
             try {
                 UserRepository.createUser(
                     RegisterRequest(

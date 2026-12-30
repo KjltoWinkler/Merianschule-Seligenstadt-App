@@ -13,11 +13,20 @@ services:
       - PORT=8080
       - HOST=0.0.0.0
       - DATA_DIR=/app/data
-      - DB_PATH=/app/data/merianschule.db
-      - ADMIN_SECRET_KEY=merian-admin-secret-2026
-      - JWT_SECRET=merianschule-seligenstadt-secret-key-2026-safe-production
-      - ADMIN_DEFAULT_PASSWORD=MerianAdmin2026!
-      - RMV_API_KEY=afaf1ef1-1fc8-4654-b90a-45d583ee7985
+      - DATABASE_URL=${DATABASE_URL:?Bitte DATABASE_URL für Managed PostgreSQL setzen}
+      - DB_USER=${DB_USER:-msapp_app}
+      - DB_PASSWORD=${DB_PASSWORD:?Bitte DB_PASSWORD setzen}
+      - DB_SSL_MODE=${DB_SSL_MODE:-require}
+      - DB_POOL_SIZE=${DB_POOL_SIZE:-15}
+      - DB_MIGRATION_URL=${DB_MIGRATION_URL:-}
+      - DB_MIGRATION_USER=${DB_MIGRATION_USER:-}
+      - DB_MIGRATION_PASSWORD=${DB_MIGRATION_PASSWORD:-}
+      - DB_AUTO_MIGRATE=${DB_AUTO_MIGRATE:-true}
+      - ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY:?Bitte ADMIN_SECRET_KEY setzen}
+      - JWT_SECRET=${JWT_SECRET:?Bitte JWT_SECRET setzen (mind. 32 Zeichen)}
+      - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY:?Bitte DATA_ENCRYPTION_KEY setzen}
+      - ADMIN_DEFAULT_PASSWORD=${ADMIN_DEFAULT_PASSWORD:?Bitte ADMIN_DEFAULT_PASSWORD setzen}
+      - RMV_API_KEY=${RMV_API_KEY:?Bitte RMV_API_KEY setzen}
     volumes:
       - ./data:/app/data
     healthcheck:

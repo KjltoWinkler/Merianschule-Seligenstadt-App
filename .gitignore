@@ -29,3 +29,6 @@ scripts/vplan_output.json
 *.apk
 server/data/updates/
 data/updates/
+.env
+.env.*
+!.env.example

@@ -20,10 +20,11 @@ services:
       - DB_MIGRATION_USER=${DB_MIGRATION_USER:-}
       - DB_MIGRATION_PASSWORD=${DB_MIGRATION_PASSWORD:-}
       - DB_AUTO_MIGRATE=${DB_AUTO_MIGRATE:-true}
-      - ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY:-merian-admin-secret-2026}
-      - JWT_SECRET=${JWT_SECRET:-merianschule-seligenstadt-secret-key-2026-safe-production}
-      - ADMIN_DEFAULT_PASSWORD=${ADMIN_DEFAULT_PASSWORD:-MerianAdmin2026!}
-      - RMV_API_KEY=${RMV_API_KEY:-afaf1ef1-1fc8-4654-b90a-45d583ee7985}
+      - ADMIN_SECRET_KEY=${ADMIN_SECRET_KEY:?Bitte ADMIN_SECRET_KEY setzen}
+      - JWT_SECRET=${JWT_SECRET:?Bitte JWT_SECRET setzen (mind. 32 Zeichen)}
+      - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY:?Bitte DATA_ENCRYPTION_KEY setzen}
+      - ADMIN_DEFAULT_PASSWORD=${ADMIN_DEFAULT_PASSWORD:?Bitte ADMIN_DEFAULT_PASSWORD setzen}
+      - RMV_API_KEY=${RMV_API_KEY:?Bitte RMV_API_KEY setzen}
     volumes:
       - merianschule_data:/app/data
     healthcheck:

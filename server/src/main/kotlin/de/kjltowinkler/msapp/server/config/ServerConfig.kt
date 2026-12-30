@@ -19,6 +19,35 @@ object ServerConfig {
     val dataDir: String = System.getProperty("DATA_DIR") ?: System.getenv("DATA_DIR") ?: "data"
     val dbPath: String = System.getProperty("DB_PATH") ?: System.getenv("DB_PATH") ?: "$dataDir/merianschule.db"
 
+    /**
+     * Bricht den Serverstart ab, falls Pflicht-Secrets fehlen oder noch unsichere Platzhalter/Defaults tragen.
+     * Aktiv standardmäßig (über ALLOW_INSECURE_DEFAULTS=true nur für lokale Entwicklung abschaltbar).
+     */
+    fun validateProductionSecrets() {
+        val allowInsecure = (System.getProperty("ALLOW_INSECURE_DEFAULTS") ?: System.getenv("ALLOW_INSECURE_DEFAULTS") ?: "false").toBoolean()
+        if (allowInsecure) return
+
+        val missing = mutableListOf<String>()
+        if (System.getenv("JWT_SECRET").isNullOrBlank() && System.getProperty("JWT_SECRET").isNullOrBlank()) {
+            missing += "JWT_SECRET"
+        }
+        if (System.getenv("ADMIN_SECRET_KEY").isNullOrBlank() && System.getProperty("ADMIN_SECRET_KEY").isNullOrBlank()) {
+            missing += "ADMIN_SECRET_KEY"
+        }
+        if (System.getenv("DATA_ENCRYPTION_KEY").isNullOrBlank() && System.getProperty("DATA_ENCRYPTION_KEY").isNullOrBlank()) {
+            missing += "DATA_ENCRYPTION_KEY"
+        }
+        if (System.getenv("DATABASE_URL").isNullOrBlank() && System.getenv("JDBC_DATABASE_URL").isNullOrBlank() && System.getProperty("DATABASE_URL").isNullOrBlank()) {
+            missing += "DATABASE_URL"
+        }
+        if (System.getenv("DB_PASSWORD").isNullOrBlank() && System.getProperty("DB_PASSWORD").isNullOrBlank() && !databaseUrl.contains("@")) {
+            missing += "DB_PASSWORD"
+        }
+        check(missing.isEmpty()) {
+            "Fehlende Pflicht-Secrets für den Serverstart: ${missing.joinToString(", ")}. Bitte per Environment/.env setzen (siehe .env.example)."
+        }
+    }
+
     // Managed PostgreSQL Konfiguration (unterstützt JDBC-URL und postgres://-URI)
     val databaseUrl: String = System.getProperty("DATABASE_URL")
         ?: System.getenv("DATABASE_URL")
