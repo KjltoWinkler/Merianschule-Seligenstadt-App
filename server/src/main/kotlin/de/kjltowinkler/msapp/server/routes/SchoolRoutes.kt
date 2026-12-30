@@ -31,6 +31,7 @@ import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.security.MessageDigest
 import java.time.Duration
 
 private val schoolSearchJson = Json { ignoreUnknownKeys = true }
@@ -75,9 +76,18 @@ data class SchoolListResponse(
     val defaultSchoolId: String = SchoolManager.DEFAULT_SCHOOL_ID
 )
 
+fun hasValidGlobalAdminKey(call: ApplicationCall): Boolean {
+    val provided = call.request.header("X-Admin-Key") ?: return false
+    val expected = ServerConfig.adminKey
+    if (expected.isBlank()) return false
+    return MessageDigest.isEqual(
+        provided.toByteArray(Charsets.UTF_8),
+        expected.toByteArray(Charsets.UTF_8)
+    )
+}
+
 fun isAdminAuthorized(call: ApplicationCall): Boolean {
-    val adminKeyHeader = call.request.header("X-Admin-Key")
-    if (adminKeyHeader != null && adminKeyHeader == ServerConfig.adminKey) {
+    if (hasValidGlobalAdminKey(call)) {
         return true
     }
 
@@ -95,10 +105,12 @@ fun isAdminAuthorized(call: ApplicationCall): Boolean {
     return false
 }
 
+fun ApplicationCall.explicitRequestedSchoolId(): String? =
+    request.header("X-School-Id")?.trim()?.takeIf { it.isNotBlank() }
+        ?: request.queryParameters["schoolId"]?.trim()?.takeIf { it.isNotBlank() }
+
 fun ApplicationCall.resolveSchoolId(explicitSchoolId: String? = null): String {
-    val candidate = explicitSchoolId?.takeIf { it.isNotBlank() }
-        ?: request.header("X-School-Id")?.takeIf { it.isNotBlank() }
-        ?: request.queryParameters["schoolId"]?.takeIf { it.isNotBlank() }
+    val candidate = explicitSchoolId?.takeIf { it.isNotBlank() } ?: explicitRequestedSchoolId()
     return candidate?.trim() ?: SchoolManager.DEFAULT_SCHOOL_ID
 }
 
@@ -230,8 +242,8 @@ fun Route.schoolRoutes() {
         }
 
         post {
-            if (!isAdminAuthorized(call)) {
-                call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+            if (!hasValidGlobalAdminKey(call)) {
+                call.respond(HttpStatusCode.Forbidden, SimpleApiResponse(false, "Super-Admin-Key (X-Admin-Key) erforderlich, um Schulen anzulegen."))
                 return@post
             }
             val req = runCatching { call.receive<CreateSchoolRequest>() }.getOrElse {
@@ -257,7 +269,8 @@ fun Route.schoolRoutes() {
                 if (req.createDefaultAdmin) {
                     val adminUser = req.adminUsername.trim().ifBlank { "admin" }
                     val adminPw = req.adminPassword.trim().ifBlank {
-                        System.getenv("ADMIN_DEFAULT_PASSWORD") ?: "MerianAdmin2026!"
+                        System.getenv("ADMIN_DEFAULT_PASSWORD")?.takeIf { it.isNotBlank() }
+                            ?: throw IllegalArgumentException("adminPassword oder ADMIN_DEFAULT_PASSWORD muss gesetzt sein.")
                     }
                     withSchool(school.id) {
                         UserRepository.createUser(
@@ -284,8 +297,8 @@ fun Route.schoolRoutes() {
         }
 
         put("/{id}") {
-            if (!isAdminAuthorized(call)) {
-                call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+            if (!hasValidGlobalAdminKey(call)) {
+                call.respond(HttpStatusCode.Forbidden, SimpleApiResponse(false, "Super-Admin-Key (X-Admin-Key) erforderlich, um Schulen zu bearbeiten."))
                 return@put
             }
             val id = call.parameters["id"] ?: run {
@@ -317,8 +330,8 @@ fun Route.schoolRoutes() {
         }
 
         delete("/{id}") {
-            if (!isAdminAuthorized(call)) {
-                call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Authentifizierung erforderlich."))
+            if (!hasValidGlobalAdminKey(call)) {
+                call.respond(HttpStatusCode.Forbidden, SimpleApiResponse(false, "Super-Admin-Key (X-Admin-Key) erforderlich, um Schulen zu löschen."))
                 return@delete
             }
             val id = call.parameters["id"] ?: run {

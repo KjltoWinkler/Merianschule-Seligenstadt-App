@@ -182,14 +182,32 @@ fun Application.module() {
 
     intercept(ApplicationCallPipeline.Call) {
         val path = call.request.path()
-        val schoolId = if (path.startsWith("/api/admin")) {
-            call.resolveSchoolId()
+        val requestedSchool = call.explicitRequestedSchoolId()
+        val isGlobalSuperAdmin = hasValidGlobalAdminKey(call)
+
+        val schoolId = if (isGlobalSuperAdmin) {
+            // Nur der globale Super-Admin-Key darf frei zwischen Mandanten wechseln
+            requestedSchool ?: SchoolManager.DEFAULT_SCHOOL_ID
         } else {
             val authHeader = call.request.header("Authorization")
             val tokenSchool = if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 JwtService.verifyTokenWithSchool(authHeader.removePrefix("Bearer ").trim())?.second
             } else null
-            tokenSchool ?: call.resolveSchoolId()
+
+            if (tokenSchool != null) {
+                // Strikte Mandantenbindung für User- UND Schul-Admin-JWTs:
+                // Abweichende X-School-Id / ?schoolId= Parameter werden hart mit 403 blockiert.
+                if (requestedSchool != null && requestedSchool != tokenSchool) {
+                    call.respond(
+                        HttpStatusCode.Forbidden,
+                        SimpleApiResponse(false, "Mandantenwechsel nicht erlaubt: Token ist an Schule '$tokenSchool' gebunden.")
+                    )
+                    return@intercept
+                }
+                tokenSchool
+            } else {
+                requestedSchool ?: SchoolManager.DEFAULT_SCHOOL_ID
+            }
         }
 
         if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID && !SchoolManager.exists(schoolId)) {

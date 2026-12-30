@@ -106,26 +106,7 @@ object AppUpdateRepository {
     )
 }
 
-private fun verifyAdminAccess(call: ApplicationCall): Boolean {
-    val adminKeyHeader = call.request.header("X-Admin-Key")
-    if (adminKeyHeader != null && adminKeyHeader == ServerConfig.adminKey) {
-        return true
-    }
-
-    val authHeader = call.request.header("Authorization")
-    if (authHeader != null && authHeader.startsWith("Bearer ")) {
-        val token = authHeader.removePrefix("Bearer ").trim()
-        return try {
-            val decoded = JwtService.verifier.verify(token)
-            val role = decoded.getClaim("role").asString()
-            role.equals("ADMIN", ignoreCase = true)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    return false
-}
+private fun verifyAdminAccess(call: ApplicationCall): Boolean = isAdminAuthorized(call)
 
 fun Route.appUpdateRoutes() {
 

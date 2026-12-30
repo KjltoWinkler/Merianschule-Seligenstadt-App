@@ -39,28 +39,7 @@ import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.UUID
 
-private fun verifyAdminAccess(call: ApplicationCall): Boolean {
-    // 1. Check Header X-Admin-Key
-    val adminKeyHeader = call.request.header("X-Admin-Key")
-    if (adminKeyHeader != null && adminKeyHeader == ServerConfig.adminKey) {
-        return true
-    }
-
-    // 2. Check Bearer Token with role == "ADMIN"
-    val authHeader = call.request.header("Authorization")
-    if (authHeader != null && authHeader.startsWith("Bearer ")) {
-        val token = authHeader.removePrefix("Bearer ").trim()
-        return try {
-            val decoded = JwtService.verifier.verify(token)
-            val role = decoded.getClaim("role").asString()
-            role.equals("ADMIN", ignoreCase = true)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    return false
-}
+private fun verifyAdminAccess(call: ApplicationCall): Boolean = isAdminAuthorized(call)
 
 fun Route.newsRoutes() {
     route("/api/news") {
