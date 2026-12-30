@@ -2,6 +2,8 @@ package de.kjltowinkler.msapp.server.websocket
 
 import de.kjltowinkler.msapp.server.database.SchoolManager
 import de.kjltowinkler.msapp.server.database.currentSchoolId
+import de.kjltowinkler.msapp.server.service.ClusterEvent
+import de.kjltowinkler.msapp.server.service.RedisEventBus
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import java.util.concurrent.ConcurrentHashMap
@@ -75,12 +77,12 @@ object TaskWebSocketManager {
         }
     }
 
-    suspend fun notifyTaskUpdate(
+    suspend fun deliverTaskUpdateLocally(
+        schoolId: String,
         userId: String,
-        reason: String = "tasks_updated",
-        originInstanceId: String? = null
+        reason: String,
+        originInstanceId: String?
     ) {
-        val schoolId = currentSchoolId()
         val sessions = schoolUserSessions[schoolId]?.get(userId) ?: return
         val message = """{"event":"tasks_updated","reason":"${escapeJson(reason)}","origin":${nullableJsonString(originInstanceId)},"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
@@ -90,8 +92,26 @@ object TaskWebSocketManager {
         }
     }
 
-    suspend fun broadcastTaskUpdate(reason: String = "tasks_updated") {
+    suspend fun notifyTaskUpdate(
+        userId: String,
+        reason: String = "tasks_updated",
+        originInstanceId: String? = null
+    ) {
         val schoolId = currentSchoolId()
+        deliverTaskUpdateLocally(schoolId, userId, reason, originInstanceId)
+        RedisEventBus.publish(
+            ClusterEvent(
+                type = "ws_task_update",
+                originNodeId = RedisEventBus.nodeId,
+                schoolId = schoolId,
+                targetUserId = userId,
+                reason = reason,
+                originClientId = originInstanceId
+            )
+        )
+    }
+
+    suspend fun deliverTaskBroadcastLocally(schoolId: String, reason: String) {
         val userMap = schoolUserSessions[schoolId] ?: return
         val message = """{"event":"tasks_updated","reason":"${escapeJson(reason)}","origin":null,"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
@@ -103,8 +123,20 @@ object TaskWebSocketManager {
         }
     }
 
-    suspend fun broadcastSubstitutionUpdate(reason: String = "substitutions_updated", count: Int = 0) {
+    suspend fun broadcastTaskUpdate(reason: String = "tasks_updated") {
         val schoolId = currentSchoolId()
+        deliverTaskBroadcastLocally(schoolId, reason)
+        RedisEventBus.publish(
+            ClusterEvent(
+                type = "ws_task_broadcast",
+                originNodeId = RedisEventBus.nodeId,
+                schoolId = schoolId,
+                reason = reason
+            )
+        )
+    }
+
+    suspend fun deliverSubstitutionBroadcastLocally(schoolId: String, reason: String, count: Int) {
         val userMap = schoolUserSessions[schoolId] ?: return
         val message = """{"event":"substitutions_updated","reason":"${escapeJson(reason)}","count":$count,"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
@@ -116,11 +148,21 @@ object TaskWebSocketManager {
         }
     }
 
-    suspend fun notifySettingsUpdate(
-        userId: String,
-        originInstanceId: String? = null
-    ) {
+    suspend fun broadcastSubstitutionUpdate(reason: String = "substitutions_updated", count: Int = 0) {
         val schoolId = currentSchoolId()
+        deliverSubstitutionBroadcastLocally(schoolId, reason, count)
+        RedisEventBus.publish(
+            ClusterEvent(
+                type = "ws_sub_broadcast",
+                originNodeId = RedisEventBus.nodeId,
+                schoolId = schoolId,
+                reason = reason,
+                count = count
+            )
+        )
+    }
+
+    suspend fun deliverSettingsUpdateLocally(schoolId: String, userId: String, originInstanceId: String?) {
         val sessions = schoolUserSessions[schoolId]?.get(userId) ?: return
         val message = """{"event":"settings_updated","origin":${nullableJsonString(originInstanceId)},"timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
@@ -130,8 +172,24 @@ object TaskWebSocketManager {
         }
     }
 
-    suspend fun broadcastTimetableUpdate(className: String) {
+    suspend fun notifySettingsUpdate(
+        userId: String,
+        originInstanceId: String? = null
+    ) {
         val schoolId = currentSchoolId()
+        deliverSettingsUpdateLocally(schoolId, userId, originInstanceId)
+        RedisEventBus.publish(
+            ClusterEvent(
+                type = "ws_settings_update",
+                originNodeId = RedisEventBus.nodeId,
+                schoolId = schoolId,
+                targetUserId = userId,
+                originClientId = originInstanceId
+            )
+        )
+    }
+
+    suspend fun deliverTimetableBroadcastLocally(schoolId: String, className: String) {
         val userMap = schoolUserSessions[schoolId] ?: return
         val message = """{"event":"timetable_updated","className":"${escapeJson(className)}","timestamp":${System.currentTimeMillis()}}"""
         coroutineScope {
@@ -141,6 +199,19 @@ object TaskWebSocketManager {
                 }
             }
         }
+    }
+
+    suspend fun broadcastTimetableUpdate(className: String) {
+        val schoolId = currentSchoolId()
+        deliverTimetableBroadcastLocally(schoolId, className)
+        RedisEventBus.publish(
+            ClusterEvent(
+                type = "ws_timetable_update",
+                originNodeId = RedisEventBus.nodeId,
+                schoolId = schoolId,
+                className = className
+            )
+        )
     }
 
     fun getActiveSessionCount(userId: String, schoolId: String = SchoolManager.DEFAULT_SCHOOL_ID): Int {

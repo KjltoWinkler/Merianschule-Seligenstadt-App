@@ -42,6 +42,8 @@ fun main() {
     println("Port: ${ServerConfig.port}")
     println("Data Directory: ${ServerConfig.dataDir}")
     println("DB Engine: PostgreSQL (SSL=${ServerConfig.dbSslMode}, Pool=${ServerConfig.dbPoolSize})")
+    println("Redis Pub/Sub: ${if (!ServerConfig.redisUrl.isNullOrBlank()) "enabled" else "disabled (single-node)"}")
+    println("Object Storage (S3): ${if (!ServerConfig.s3Bucket.isNullOrBlank()) ServerConfig.s3Bucket else "disabled (local disk)"}")
     println("Admin Key set: ${ServerConfig.adminKey.isNotBlank()}")
     println("==================================================")
 
@@ -84,6 +86,12 @@ fun main() {
 }
 
 fun Application.module() {
+    de.kjltowinkler.msapp.server.service.RedisEventBus.start()
+    monitor.subscribe(ApplicationStopped) {
+        de.kjltowinkler.msapp.server.service.RedisEventBus.close()
+        de.kjltowinkler.msapp.server.service.MediaStorageService.close()
+        DatabaseFactory.close()
+    }
     de.kjltowinkler.msapp.server.service.SchulportalSyncService.startBackgroundScheduler(this)
 
     install(WebSockets) {

@@ -64,6 +64,17 @@ object ServerConfig {
     val dbMigrationPassword: String = System.getProperty("DB_MIGRATION_PASSWORD") ?: System.getenv("DB_MIGRATION_PASSWORD") ?: dbPassword
     val dbRunMigrationsOnStartup: Boolean = (System.getProperty("DB_AUTO_MIGRATE") ?: System.getenv("DB_AUTO_MIGRATE") ?: "true").toBoolean()
 
+    // Optionale Redis Pub/Sub Konfiguration für Multi-Node WebSockets & Cache-Invalidierung
+    val redisUrl: String? = (System.getProperty("REDIS_URL") ?: System.getenv("REDIS_URL"))?.takeIf { it.isNotBlank() }
+
+    // Optionale S3-kompatible Object-Storage-Konfiguration (AWS S3, MinIO, Hetzner, Cloudflare R2)
+    val s3Endpoint: String? = (System.getProperty("S3_ENDPOINT") ?: System.getenv("S3_ENDPOINT"))?.takeIf { it.isNotBlank() }
+    val s3Region: String = (System.getProperty("S3_REGION") ?: System.getenv("S3_REGION"))?.takeIf { it.isNotBlank() } ?: "eu-central-1"
+    val s3Bucket: String? = (System.getProperty("S3_BUCKET") ?: System.getenv("S3_BUCKET"))?.takeIf { it.isNotBlank() }
+    val s3AccessKey: String? = (System.getProperty("S3_ACCESS_KEY") ?: System.getenv("S3_ACCESS_KEY"))?.takeIf { it.isNotBlank() }
+    val s3SecretKey: String? = (System.getProperty("S3_SECRET_KEY") ?: System.getenv("S3_SECRET_KEY"))?.takeIf { it.isNotBlank() }
+    val s3PathStyle: Boolean = (System.getProperty("S3_PATH_STYLE") ?: System.getenv("S3_PATH_STYLE") ?: "true").toBoolean()
+
     val avatarsDir: String get() = "$dataDir/avatars"
     val newsImagesDir: String get() = "$dataDir/news_images"
 

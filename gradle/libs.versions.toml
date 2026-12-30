@@ -23,6 +23,8 @@ sqlite = "3.47.1.0"
 postgresql = "42.7.5"
 flyway = "11.3.4"
 hikaricp = "6.0.0"
+jedis = "5.2.0"
+aws-s3 = "2.29.50"
 wear-compose = "1.7.1"
 wear-tooling-preview = "1.0.0"
 wear-input = "1.2.0"
@@ -55,6 +57,8 @@ postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" 
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-postgresql = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
+jedis = { module = "redis.clients:jedis", version.ref = "jedis" }
+aws-s3 = { module = "software.amazon.awssdk:s3", version.ref = "aws-s3" }
 qrose = { module = "io.github.alexzhirkevich:qrose", version.ref = "qrose" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }

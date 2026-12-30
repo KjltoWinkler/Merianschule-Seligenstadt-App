@@ -245,33 +245,45 @@ object TimetableServerRepository {
         return candidateFiles.firstOrNull { it.exists() && it.isFile }
     }
 
+    suspend fun getTeacherAvatarMedia(code: String): Pair<String, de.kjltowinkler.msapp.server.service.StoredMedia>? {
+        val safeCode = normalizeTeacherAvatarKey(code)
+        if (safeCode.isBlank()) return null
+        val schoolId = currentSchoolId()
+        val candidates = listOf("jpg", "jpeg", "png", "webp").map { ext ->
+            de.kjltowinkler.msapp.server.service.MediaStorageService.teacherAvatarKey(schoolId, safeCode, ext)
+        }
+        return de.kjltowinkler.msapp.server.service.MediaStorageService.findFirstExisting(candidates)
+    }
+
+    suspend fun getTeacherAvatarVersion(code: String): String? {
+        val safeCode = normalizeTeacherAvatarKey(code)
+        if (safeCode.isBlank()) return null
+        val schoolId = currentSchoolId()
+        val candidates = listOf("jpg", "jpeg", "png", "webp").map { ext ->
+            de.kjltowinkler.msapp.server.service.MediaStorageService.teacherAvatarKey(schoolId, safeCode, ext)
+        }
+        return de.kjltowinkler.msapp.server.service.MediaStorageService.existsAny(candidates)
+    }
+
     suspend fun saveTeacherAvatar(code: String, ext: String, bytes: ByteArray): String {
         val schoolId = currentSchoolId()
-        SchoolManager.ensureSchoolDirectories(schoolId)
         val safeCode = normalizeTeacherAvatarKey(code)
-        val avatarsDir = File(SchoolManager.getPaths(schoolId).avatarsDir)
-        avatarsDir.listFiles { _, name ->
-            name.startsWith("teacher_${safeCode}.")
-        }?.forEach { it.delete() }
+        val prefix = de.kjltowinkler.msapp.server.service.MediaStorageService.teacherAvatarPrefix(schoolId, safeCode)
+        de.kjltowinkler.msapp.server.service.MediaStorageService.deleteByPrefix(prefix)
 
-        val targetFile = File(avatarsDir, "teacher_${safeCode}.${ext}")
-        targetFile.writeBytes(bytes)
+        val key = de.kjltowinkler.msapp.server.service.MediaStorageService.teacherAvatarKey(schoolId, safeCode, ext)
+        de.kjltowinkler.msapp.server.service.MediaStorageService.put(key, bytes)
         val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "&schoolId=$schoolId" else ""
-        return "/api/timetable/teachers/avatar/${safeCode}?v=${targetFile.lastModified()}$schoolParam"
+        return "/api/timetable/teachers/avatar/${safeCode}?v=${System.currentTimeMillis()}$schoolParam"
     }
 
     suspend fun deleteTeacherAvatar(code: String): Boolean {
         val safeCode = normalizeTeacherAvatarKey(code)
         if (safeCode.isBlank()) return false
-        val avatarsDir = File(SchoolManager.getPaths(currentSchoolId()).avatarsDir)
-        if (!avatarsDir.exists()) return false
-        var deleted = false
-        avatarsDir.listFiles { _, name ->
-            name.startsWith("teacher_${safeCode}.")
-        }?.forEach {
-            if (it.delete()) deleted = true
-        }
-        return deleted
+        val schoolId = currentSchoolId()
+        val prefix = de.kjltowinkler.msapp.server.service.MediaStorageService.teacherAvatarPrefix(schoolId, safeCode)
+        de.kjltowinkler.msapp.server.service.MediaStorageService.deleteByPrefix(prefix)
+        return true
     }
 
     suspend fun getTeacherDirectory(): Map<String, TeacherInfo> {
@@ -279,10 +291,10 @@ object TimetableServerRepository {
         val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "&schoolId=$schoolId" else ""
         return TimetableRepository.teacherDirectory.mapValues { (code, info) ->
             val safeCode = normalizeTeacherAvatarKey(code)
-            val avatarFile = getTeacherAvatarFile(code)
+            val avatarVersion = getTeacherAvatarVersion(code)
             when {
-                avatarFile != null -> info.copy(
-                    avatarUrl = "/api/timetable/teachers/avatar/${safeCode}?v=${avatarFile.lastModified()}$schoolParam"
+                avatarVersion != null -> info.copy(
+                    avatarUrl = "/api/timetable/teachers/avatar/${safeCode}?v=${avatarVersion}$schoolParam"
                 )
                 getBundledTeacherAvatar(code) != null -> info.copy(
                     avatarUrl = "/api/timetable/teachers/avatar/${safeCode}?v=1"

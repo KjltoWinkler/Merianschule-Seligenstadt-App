@@ -70,13 +70,18 @@ fun Route.newsRoutes() {
             call.respond(news)
         }
 
-        // Static serve news images
+        // Static serve news images (S3/MinIO mit transparentem lokalem Fallback)
         get("/images/{filename}") {
             val filename = call.parameters["filename"] ?: return@get call.respond(HttpStatusCode.BadRequest, "Dateiname fehlt.")
             val safeName = File(filename).name
-            val file = File(SchoolManager.getPaths(currentSchoolId()).newsImagesDir, safeName)
-            if (file.exists() && file.isFile) {
-                call.respondFile(file)
+            val schoolId = currentSchoolId()
+            val key = de.kjltowinkler.msapp.server.service.MediaStorageService.newsImageKey(schoolId, safeName)
+            val media = de.kjltowinkler.msapp.server.service.MediaStorageService.get(key)
+            if (media != null) {
+                call.response.header(io.ktor.http.HttpHeaders.CacheControl, "public, max-age=86400, must-revalidate")
+                call.response.header(io.ktor.http.HttpHeaders.ETag, "\"${media.etag}\"")
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.respondBytes(media.bytes, io.ktor.http.ContentType.parse(media.contentType))
             } else {
                 call.respond(HttpStatusCode.NotFound, "Bild nicht gefunden.")
             }
@@ -204,26 +209,49 @@ fun Route.newsRoutes() {
             }
         }
 
+        // Pre-signed S3 PUT-URL für direkten Upload ohne Traffic über das Backend
+        post("/images/upload-url") {
+            if (!verifyAdminAccess(call)) {
+                return@post call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Zugriff erforderlich."))
+            }
+            if (!de.kjltowinkler.msapp.server.service.MediaStorageService.isS3Enabled) {
+                return@post call.respond(HttpStatusCode.NotImplemented, SimpleApiResponse(false, "Object Storage (S3_BUCKET) ist nicht aktiviert."))
+            }
+            val rawExt = (call.request.queryParameters["ext"] ?: "png").lowercase().filter { it.isLetterOrDigit() }
+            val ext = if (rawExt in setOf("jpg", "jpeg", "png", "webp")) rawExt else "png"
+            val schoolId = currentSchoolId()
+            val fileName = "news_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.$ext"
+            val key = de.kjltowinkler.msapp.server.service.MediaStorageService.newsImageKey(schoolId, fileName)
+            val presigned = de.kjltowinkler.msapp.server.service.MediaStorageService.createPresignedUploadUrl(key)
+                ?: return@post call.respond(HttpStatusCode.InternalServerError, SimpleApiResponse(false, "Pre-signed URL konnte nicht erzeugt werden."))
+            val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "?schoolId=$schoolId" else ""
+            call.respond(
+                HttpStatusCode.OK,
+                mapOf(
+                    "uploadUrl" to presigned.uploadUrl,
+                    "contentType" to presigned.contentType,
+                    "expiresInSeconds" to presigned.expiresInSeconds.toString(),
+                    "key" to presigned.key,
+                    "imageUrl" to "/api/news/images/$fileName$schoolParam"
+                )
+            )
+        }
+
         post("/upload-image") {
             if (!verifyAdminAccess(call)) {
                 return@post call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Admin-Zugriff erforderlich."))
             }
             try {
                 val schoolId = currentSchoolId()
-                SchoolManager.ensureSchoolDirectories(schoolId)
-                val newsImagesDir = SchoolManager.getPaths(schoolId).newsImagesDir
                 var savedFileName: String? = null
                 val multipart = call.receiveMultipart()
                 multipart.forEachPart { part ->
                     if (part is PartData.FileItem) {
                         val ext = part.originalFileName?.substringAfterLast('.', "png") ?: "png"
                         val fileName = "news_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}.$ext"
-                        val file = File(newsImagesDir, fileName)
-                        part.streamProvider().use { input ->
-                            file.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
+                        val bytes = part.streamProvider().use { it.readBytes() }
+                        val key = de.kjltowinkler.msapp.server.service.MediaStorageService.newsImageKey(schoolId, fileName)
+                        de.kjltowinkler.msapp.server.service.MediaStorageService.put(key, bytes)
                         savedFileName = fileName
                     }
                     part.dispose()

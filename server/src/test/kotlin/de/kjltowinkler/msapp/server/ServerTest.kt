@@ -799,5 +799,27 @@ class ServerTest {
         assertNotNull(preserved, "VIEWER darf keine Aufgaben aus geteilter Liste löschen")
         assertEquals("Original", preserved.title, "VIEWER darf keine Aufgaben in geteilter Liste überschreiben")
     }
+
+    @Test
+    fun testMediaStorageLocalFallbackAndKeyValidation() {
+        val mediaKey = de.kjltowinkler.msapp.server.service.MediaStorageService.newsImageKey("test-school", "unit_check.png")
+        val payload = "png-test-bytes".toByteArray()
+        de.kjltowinkler.msapp.server.service.MediaStorageService.put(mediaKey, payload, "image/png")
+        val loaded = de.kjltowinkler.msapp.server.service.MediaStorageService.get(mediaKey)
+        assertNotNull(loaded)
+        assertEquals("image/png", loaded.contentType)
+        assertEquals("png-test-bytes", String(loaded.bytes))
+        de.kjltowinkler.msapp.server.service.MediaStorageService.deleteByPrefix("schools/test-school/news_images/unit_check")
+        assertNull(de.kjltowinkler.msapp.server.service.MediaStorageService.get(mediaKey))
+
+        // Path-Traversal-Schutz
+        val threw = runCatching {
+            de.kjltowinkler.msapp.server.service.MediaStorageService.get("schools/../secret.txt")
+        }.isFailure
+        assertTrue(threw, "Path-Traversal in Media-Keys muss blockiert werden")
+
+        // Cleanup temporary test directory
+        java.io.File(ServerConfig.dataDir, "schools/test-school").deleteRecursively()
+    }
 }
 

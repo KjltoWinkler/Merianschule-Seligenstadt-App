@@ -15,8 +15,13 @@ object SchoolTaskRepository {
     // Pro-Schule In-Memory-Cache für Schulaufgaben (TTL + Event-Invalidierung bei Upsert/Delete/Pool-Reset)
     private val cacheBySchool = ConcurrentHashMap<String, CacheEntry>()
 
-    fun invalidateCache(schoolId: String? = null) {
+    internal fun invalidateCacheLocal(schoolId: String? = null) {
         if (schoolId == null) cacheBySchool.clear() else cacheBySchool.remove(schoolId)
+    }
+
+    fun invalidateCache(schoolId: String? = null) {
+        invalidateCacheLocal(schoolId)
+        de.kjltowinkler.msapp.server.service.RedisEventBus.publishCacheInvalidation("school_tasks", schoolId)
     }
 
     private fun normalizeClassAliases(className: String): Pair<String, String> {

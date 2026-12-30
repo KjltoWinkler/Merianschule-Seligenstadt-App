@@ -219,6 +219,39 @@ object DatabaseFactory {
         withTenantConnection(schoolId, readOnly = false, block = block)
 
     /**
+     * Führt einen Hintergrund-Job (z. B. Schulportal-Auto-Sync) clusterweit exklusiv auf genau einer Node aus.
+     * Acquire und Unlock laufen garantiert auf derselben physischen PostgreSQL-Connection.
+     */
+    suspend fun withAdvisoryLock(lockKey: String, block: suspend () -> Unit): Boolean {
+        val ds = requireDataSource()
+        val conn = withContext(Dispatchers.IO) { ds.connection }
+        return conn.use { c ->
+            val acquired = withContext(Dispatchers.IO) {
+                runCatching {
+                    c.prepareStatement("SELECT pg_try_advisory_lock(hashtext(?));").use { ps ->
+                        ps.setString(1, lockKey)
+                        ps.executeQuery().use { rs -> if (rs.next()) rs.getBoolean(1) else false }
+                    }
+                }.getOrDefault(false)
+            }
+            if (!acquired) return@use false
+            try {
+                block()
+                true
+            } finally {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        c.prepareStatement("SELECT pg_advisory_unlock(hashtext(?));").use { ps ->
+                            ps.setString(1, lockKey)
+                            ps.execute()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Registry-Zugriff auf die Tabelle `schools` (Schreibzugriffe setzen explizit app.is_registry_admin = 'true').
      */
     suspend fun <T> registry(isAdminWrite: Boolean = false, block: (Connection) -> T): T =

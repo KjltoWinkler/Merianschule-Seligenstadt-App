@@ -50,9 +50,16 @@ object SchoolManager {
     @Volatile
     private var cacheLoadedAt: Long = 0L
 
-    private fun invalidateCache() {
+    internal fun invalidateCacheLocal() {
         schoolCache.clear()
         cacheLoadedAt = 0L
+    }
+
+    private fun invalidateCache(broadcast: Boolean = false) {
+        invalidateCacheLocal()
+        if (broadcast) {
+            de.kjltowinkler.msapp.server.service.RedisEventBus.publishCacheInvalidation("schools")
+        }
     }
 
     private fun getBaseDir(): File = File(ServerConfig.dataDir)
@@ -226,6 +233,7 @@ object SchoolManager {
             updatedAt = now
         )
         schoolCache[finalId] = info
+        de.kjltowinkler.msapp.server.service.RedisEventBus.publishCacheInvalidation("schools")
         return info
     }
 
@@ -275,6 +283,7 @@ object SchoolManager {
             return getSchool(cleanId)
         }
         schoolCache[cleanId] = info
+        de.kjltowinkler.msapp.server.service.RedisEventBus.publishCacheInvalidation("schools")
         return info
     }
 
@@ -299,6 +308,7 @@ object SchoolManager {
 
         if (deleted) {
             schoolCache.remove(cleanId)
+            de.kjltowinkler.msapp.server.service.RedisEventBus.publishCacheInvalidation("schools")
             val paths = getPaths(cleanId)
             val schoolDir = File(paths.dataDir)
             if (schoolDir.exists() && schoolDir.name == cleanId) {

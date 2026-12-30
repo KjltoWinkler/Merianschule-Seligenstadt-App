@@ -26,6 +26,7 @@ import io.ktor.server.request.receiveMultipart
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
@@ -245,17 +246,10 @@ fun Route.userRoutes() {
 
                 try {
                     val schoolId = currentSchoolId()
-                    SchoolManager.ensureSchoolDirectories(schoolId)
-                    val avatarsDir = File(SchoolManager.getPaths(schoolId).avatarsDir)
-
-                    // Alte Avatar-Dateien dieses Benutzers löschen
-                    val existing = avatarsDir.listFiles { _, name ->
-                        name.startsWith("${userId}.")
-                    }
-                    existing?.forEach { it.delete() }
-
-                    val targetFile = File(avatarsDir, "${userId}.${detectedExt}")
-                    targetFile.writeBytes(bytes)
+                    val avatarPrefix = de.kjltowinkler.msapp.server.service.MediaStorageService.userAvatarPrefix(schoolId, userId)
+                    de.kjltowinkler.msapp.server.service.MediaStorageService.deleteByPrefix(avatarPrefix)
+                    val avatarKey = de.kjltowinkler.msapp.server.service.MediaStorageService.userAvatarKey(schoolId, userId, detectedExt)
+                    de.kjltowinkler.msapp.server.service.MediaStorageService.put(avatarKey, bytes)
 
                     val timestamp = System.currentTimeMillis()
                     val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "&schoolId=$schoolId" else ""
@@ -274,6 +268,34 @@ fun Route.userRoutes() {
                 }
             }
 
+            // POST /api/user/avatar/upload-url – Pre-signed PUT-URL für direkten Client->S3-Upload
+            post("/avatar/upload-url") {
+                val principal = call.principal<JWTPrincipal>()
+                val userId = principal?.payload?.getClaim("userId")?.asString()
+                    ?: return@post call.respond(HttpStatusCode.Unauthorized, SimpleApiResponse(false, "Nicht autorisiert."))
+                if (!de.kjltowinkler.msapp.server.service.MediaStorageService.isS3Enabled) {
+                    return@post call.respond(HttpStatusCode.NotImplemented, SimpleApiResponse(false, "Object Storage (S3_BUCKET) ist nicht aktiviert."))
+                }
+                val rawExt = (call.request.queryParameters["ext"] ?: "jpg").lowercase().filter { it.isLetterOrDigit() }
+                val ext = if (rawExt in setOf("jpg", "jpeg", "png", "webp")) rawExt else "jpg"
+                val schoolId = currentSchoolId()
+                val key = de.kjltowinkler.msapp.server.service.MediaStorageService.userAvatarKey(schoolId, userId, ext)
+                val presigned = de.kjltowinkler.msapp.server.service.MediaStorageService.createPresignedUploadUrl(key)
+                    ?: return@post call.respond(HttpStatusCode.InternalServerError, SimpleApiResponse(false, "Pre-signed URL konnte nicht erzeugt werden."))
+                val schoolParam = if (schoolId != SchoolManager.DEFAULT_SCHOOL_ID) "&schoolId=$schoolId" else ""
+                val avatarUrl = "/api/user/avatar/$userId?v=${System.currentTimeMillis()}$schoolParam"
+                call.respond(
+                    HttpStatusCode.OK,
+                    mapOf(
+                        "uploadUrl" to presigned.uploadUrl,
+                        "contentType" to presigned.contentType,
+                        "expiresInSeconds" to presigned.expiresInSeconds.toString(),
+                        "key" to presigned.key,
+                        "avatarUrl" to avatarUrl
+                    )
+                )
+            }
+
             // DELETE /api/user/avatar
             delete("/avatar") {
                 val principal = call.principal<JWTPrincipal>()
@@ -284,11 +306,8 @@ fun Route.userRoutes() {
                 }
 
                 try {
-                    val avatarsDir = File(SchoolManager.getPaths(currentSchoolId()).avatarsDir)
-                    val existing = avatarsDir.listFiles { _, name ->
-                        name.startsWith("${userId}.")
-                    }
-                    existing?.forEach { it.delete() }
+                    val avatarPrefix = de.kjltowinkler.msapp.server.service.MediaStorageService.userAvatarPrefix(currentSchoolId(), userId)
+                    de.kjltowinkler.msapp.server.service.MediaStorageService.deleteByPrefix(avatarPrefix)
 
                     val updatedUser = UserRepository.updateAvatar(userId, avatarType = "initials", avatarUrl = null)
                     if (updatedUser != null) {
@@ -314,23 +333,19 @@ fun Route.userRoutes() {
                     return@withResolvedSchool
                 }
 
-                val avatarsDir = File(SchoolManager.getPaths(schoolId).avatarsDir)
-                val candidateFiles = listOf(
-                    File(avatarsDir, "$targetUserId.jpg"),
-                    File(avatarsDir, "$targetUserId.jpeg"),
-                    File(avatarsDir, "$targetUserId.png"),
-                    File(avatarsDir, "$targetUserId.webp")
-                )
-                val file = candidateFiles.firstOrNull { it.exists() && it.isFile }
-                if (file == null) {
+                val candidates = listOf("jpg", "jpeg", "png", "webp").map { ext ->
+                    de.kjltowinkler.msapp.server.service.MediaStorageService.userAvatarKey(schoolId, targetUserId, ext)
+                }
+                val found = de.kjltowinkler.msapp.server.service.MediaStorageService.findFirstExisting(candidates)
+                if (found == null) {
                     call.respond(HttpStatusCode.NotFound, "Profilbild nicht vorhanden.")
                     return@withResolvedSchool
                 }
-
+                val (_, media) = found
                 call.response.header(HttpHeaders.CacheControl, "private, max-age=86400, must-revalidate")
-                call.response.header(HttpHeaders.ETag, "\"${file.lastModified()}\"")
+                call.response.header(HttpHeaders.ETag, "\"${media.etag}\"")
                 call.response.header("X-Content-Type-Options", "nosniff")
-                call.respondFile(file)
+                call.respondBytes(media.bytes, ContentType.parse(media.contentType))
             }
         }
     }

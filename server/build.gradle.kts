@@ -27,6 +27,8 @@ dependencies {
     implementation(libs.flyway.postgresql)
     implementation(libs.sqlite.jdbc) // Für das SQLite-zu-PostgreSQL Migrations-CLI
     implementation(libs.hikaricp)
+    implementation(libs.jedis)
+    implementation(libs.aws.s3)
 
     testImplementation(libs.kotlin.test)
 }

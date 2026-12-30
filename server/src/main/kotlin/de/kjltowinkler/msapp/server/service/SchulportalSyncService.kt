@@ -546,6 +546,10 @@ object SchulportalSyncService {
         }
     }
 
+    private suspend fun withSchoolSyncAdvisoryLock(schoolId: String, block: suspend () -> Unit) {
+        DatabaseFactory.withAdvisoryLock("schulportal_sync:$schoolId", block)
+    }
+
     private suspend fun runDueSyncs(initial: Boolean) {
         val schools = try {
             SchoolManager.listSchools()
@@ -559,8 +563,10 @@ object SchulportalSyncService {
                 if (!state.hasCredentials || !state.autoSyncEnabled) continue
                 val intervalMs = (state.syncIntervalMinutes * 60 * 1000L).coerceAtLeast(60_000L)
                 if (initial || now - state.lastSyncTimestamp >= intervalMs) {
-                    withSchool(school.id) {
-                        syncNow()
+                    withSchoolSyncAdvisoryLock(school.id) {
+                        withSchool(school.id) {
+                            syncNow()
+                        }
                     }
                 }
             } catch (e: Exception) {

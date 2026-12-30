@@ -18,8 +18,13 @@ object ExamServerRepository {
     // Pro-Schule In-Memory-Cache für Klassenarbeiten
     private val schoolExamsCache = ConcurrentHashMap<String, CacheEntry>()
 
-    fun invalidateCache(schoolId: String? = null) {
+    internal fun invalidateCacheLocal(schoolId: String? = null) {
         if (schoolId == null) schoolExamsCache.clear() else schoolExamsCache.remove(schoolId)
+    }
+
+    fun invalidateCache(schoolId: String? = null) {
+        invalidateCacheLocal(schoolId)
+        de.kjltowinkler.msapp.server.service.RedisEventBus.publishCacheInvalidation("school_exams", schoolId)
     }
 
     private fun mapExam(rs: ResultSet): ExamItem = ExamItem(

@@ -41,12 +41,13 @@ fun Route.timetableRoutes() {
                 call.respond(HttpStatusCode.BadRequest, "Ungültiges Lehrerkürzel.")
                 return@get
             }
-            val file = TimetableServerRepository.getTeacherAvatarFile(code)
-            if (file != null) {
+            val stored = TimetableServerRepository.getTeacherAvatarMedia(code)
+            if (stored != null) {
+                val (_, media) = stored
                 call.response.header(HttpHeaders.CacheControl, "public, max-age=86400, must-revalidate")
-                call.response.header(HttpHeaders.ETag, "\"${file.lastModified()}\"")
+                call.response.header(HttpHeaders.ETag, "\"${media.etag}\"")
                 call.response.header("X-Content-Type-Options", "nosniff")
-                call.respondFile(file)
+                call.respondBytes(media.bytes, ContentType.parse(media.contentType))
                 return@get
             }
 
