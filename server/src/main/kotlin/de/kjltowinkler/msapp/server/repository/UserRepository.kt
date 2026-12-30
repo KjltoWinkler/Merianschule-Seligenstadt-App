@@ -271,7 +271,7 @@ object UserRepository {
         val withHash = if (trimmed.startsWith("#")) trimmed else "#$trimmed"
         val withoutHash = if (trimmed.startsWith("#")) trimmed.substring(1) else trimmed
 
-        val sql = "SELECT * FROM users WHERE username = ? OR email = ? OR student_id = ? OR student_id = ? LIMIT 1;"
+        val sql = "SELECT * FROM users WHERE lower(username) = lower(?) OR lower(email) = lower(?) OR student_id = ? OR student_id = ? LIMIT 1;"
         conn.prepareStatement(sql).use { stmt ->
             stmt.setString(1, trimmed)
             stmt.setString(2, trimmed)
@@ -419,7 +419,7 @@ object UserRepository {
         }
 
         if (!newUsername.equals(current.username, ignoreCase = false)) {
-            conn.prepareStatement("SELECT 1 FROM users WHERE username = ? AND id != ? LIMIT 1").use { stmt ->
+            conn.prepareStatement("SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ? LIMIT 1").use { stmt ->
                 stmt.setString(1, newUsername)
                 stmt.setString(2, userId)
                 stmt.executeQuery().use { rs ->
@@ -428,7 +428,7 @@ object UserRepository {
             }
         }
         if (!newEmail.equals(current.email, ignoreCase = false)) {
-            conn.prepareStatement("SELECT 1 FROM users WHERE email = ? AND id != ? LIMIT 1").use { stmt ->
+            conn.prepareStatement("SELECT 1 FROM users WHERE lower(email) = lower(?) AND id != ? LIMIT 1").use { stmt ->
                 stmt.setString(1, newEmail)
                 stmt.setString(2, userId)
                 stmt.executeQuery().use { rs ->

@@ -1,8 +1,7 @@
 -- PostgreSQL-Migrationsschema V1 für Notes+ / Merianschule Seligenstadt App
--- Enthält: Native BOOLEANs, BIGINT-Timestamps, CITEXT, Composite-PKs mit führender school_id,
--- führende school_id in allen Sekundärindizes sowie strikte Row-Level Security (RLS) für alle Tabellen.
-
-CREATE EXTENSION IF NOT EXISTS citext;
+-- Enthält: Native BOOLEANs, BIGINT-Timestamps, case-insensitive Unique-Indizes (ohne Extension-Pflicht!),
+-- Composite-PKs mit führender school_id, führende school_id in allen Sekundärindizes
+-- sowie strikte Row-Level Security (RLS) für alle Tabellen.
 
 -- ============================================================================
 -- 1. Zentrale Mandanten-Registry (schools)
@@ -40,8 +39,8 @@ ON CONFLICT (id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS users (
     school_id TEXT NOT NULL DEFAULT current_setting('app.school_id') REFERENCES schools(id) ON DELETE CASCADE,
     id TEXT NOT NULL,
-    username CITEXT NOT NULL,
-    email CITEXT NOT NULL,
+    username TEXT NOT NULL,
+    email TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     password_salt TEXT NOT NULL,
     full_name TEXT NOT NULL,
@@ -61,10 +60,13 @@ CREATE TABLE IF NOT EXISTS users (
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL,
     PRIMARY KEY (school_id, id),
-    UNIQUE (school_id, username),
-    UNIQUE (school_id, email),
     UNIQUE (school_id, student_id)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_tenant_username_lower
+    ON users (school_id, lower(username));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_tenant_email_lower
+    ON users (school_id, lower(email));
 
 CREATE TABLE IF NOT EXISTS task_lists (
     school_id TEXT NOT NULL DEFAULT current_setting('app.school_id') REFERENCES schools(id) ON DELETE CASCADE,
