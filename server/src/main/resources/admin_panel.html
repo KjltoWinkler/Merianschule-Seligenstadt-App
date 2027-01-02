@@ -2829,6 +2829,7 @@
   <!-- Modal Dialog: Schulaufgabe erstellen / bearbeiten -->
   <m-dialog id="schoolTaskDialog" headline="assignment" close-button>
     <div class="dialog-form-body">
+      <div id="schoolTaskDialogTitle" style="font-size: 16px; font-weight: 600; margin-bottom: 12px;">Neue Schulaufgabe anlegen</div>
       <form id="schoolTaskForm" class="form-group" onsubmit="event.preventDefault(); submitSchoolTask();">
           <input type="hidden" id="schoolTaskId">
           
@@ -5560,7 +5561,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (res.ok && data.success) {
           document.getElementById('schoolTaskDialog').close();
           showToast(data.message || 'Schulaufgabe erfolgreich gespeichert!');
