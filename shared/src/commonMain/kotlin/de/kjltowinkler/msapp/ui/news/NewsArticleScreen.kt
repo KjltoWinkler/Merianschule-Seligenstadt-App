@@ -68,9 +68,9 @@ fun NewsArticleScreen(
                 title = {
                     Text(
                         text = "Beitrag",
-                        fontFamily = getQuicksandFontFamily(),
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 18.sp
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        )
                     )
                 },
                 navigationIcon = {
@@ -87,15 +87,14 @@ fun NewsArticleScreen(
                 actions = {
                     if (articleList.size > 1) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.pill,
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
                             modifier = Modifier.padding(end = 12.dp)
                         ) {
                             Text(
                                 text = "${articlePagerState.currentPage + 1} / ${articleList.size}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -171,7 +170,7 @@ private fun NewsArticlePageContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(280.dp)
-                                    .clip(RoundedCornerShape(24.dp))
+                                    .clip(de.kjltowinkler.msapp.theme.ExpressiveShapes.hero)
                             ) {
                                 HorizontalPager(
                                     state = pagerState,

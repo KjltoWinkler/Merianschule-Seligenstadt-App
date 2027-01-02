@@ -126,10 +126,8 @@ fun NotificationsScreen(
 
                 Text(
                     text = "Benachrichtigungen",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = getQuicksandFontFamily(),
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Normal,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
                         color = textPrimary
                     ),
                     modifier = Modifier.weight(1f)
@@ -153,6 +151,7 @@ fun NotificationsScreen(
                     DropdownMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false },
+                        shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.squircle,
                         modifier = Modifier.background(cardBackground)
                     ) {
                         DropdownMenuItem(

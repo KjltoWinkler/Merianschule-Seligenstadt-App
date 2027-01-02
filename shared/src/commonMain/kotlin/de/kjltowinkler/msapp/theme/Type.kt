@@ -60,40 +60,43 @@ fun getAppTypography(): Typography {
     return Typography(
         displayLarge = TextStyle(
             fontFamily = googleSans,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.None,
             fontSize = 57.sp,
-            lineHeight = 64.sp
+            lineHeight = 62.sp,
+            letterSpacing = (-1.0).sp
         ),
         displayMedium = TextStyle(
             fontFamily = googleSans,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.None,
             fontSize = 45.sp,
-            lineHeight = 52.sp
+            lineHeight = 50.sp,
+            letterSpacing = (-0.5).sp
         ),
         displaySmall = TextStyle(
             fontFamily = googleSans,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.SemiBold,
             fontSynthesis = FontSynthesis.None,
             fontSize = 36.sp,
-            lineHeight = 44.sp
+            lineHeight = 42.sp,
+            letterSpacing = (-0.25).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = googleSans,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.None,
             fontSize = 32.sp,
-            lineHeight = 40.sp,
-            letterSpacing = 0.sp
+            lineHeight = 38.sp,
+            letterSpacing = (-0.5).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = googleSans,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSynthesis = FontSynthesis.None,
             fontSize = 28.sp,
-            lineHeight = 36.sp,
-            letterSpacing = 0.sp
+            lineHeight = 34.sp,
+            letterSpacing = (-0.25).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = googleSans,

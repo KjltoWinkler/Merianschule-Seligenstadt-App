@@ -709,7 +709,7 @@ fun SubstitutionPlanScreen(
                 state = pullToRefreshState,
                 modifier = Modifier.fillMaxSize(),
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    PullToRefreshDefaults.LoadingIndicator(
                         state = pullToRefreshState,
                         isRefreshing = isRefreshing,
                         modifier = Modifier.align(Alignment.TopCenter),

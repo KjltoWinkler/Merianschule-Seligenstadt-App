@@ -20,7 +20,8 @@ actual fun AppTheme(
     val typography = getAppTypography()
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = typography
+        typography = typography,
+        shapes = AppExpressiveShapes
     ) {
         CompositionLocalProvider(
             LocalTextStyle provides typography.bodyMedium

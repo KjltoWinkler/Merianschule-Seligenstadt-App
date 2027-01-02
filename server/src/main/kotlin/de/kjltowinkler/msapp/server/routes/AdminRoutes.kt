@@ -762,7 +762,7 @@ fun Route.adminRoutes() {
                 if (result.isSuccess) {
                     call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Klasse synchronisiert (${result.getOrNull() ?: 0} Einträge gesamt)."))
                 } else {
-                    call.respond(HttpStatusCode.BadGateway, SimpleApiResponse(false, result.exceptionOrNull()?.message ?: "Synchronisation fehlgeschlagen."))
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, result.exceptionOrNull()?.message ?: "Synchronisation fehlgeschlagen."))
                 }
             }
 
@@ -795,7 +795,7 @@ fun Route.adminRoutes() {
                     call.respond(HttpStatusCode.OK, SimpleApiResponse(true, "Synchronisation erfolgreich ($count Einträge)."))
                 } else {
                     val err = result.exceptionOrNull()?.message ?: "Unbekannter Fehler"
-                    call.respond(HttpStatusCode.BadGateway, SimpleApiResponse(false, "Synchronisation fehlgeschlagen: $err"))
+                    call.respond(HttpStatusCode.BadRequest, SimpleApiResponse(false, "Synchronisation fehlgeschlagen: $err"))
                 }
             }
         }

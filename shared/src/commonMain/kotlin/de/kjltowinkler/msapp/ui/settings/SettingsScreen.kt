@@ -213,10 +213,8 @@ fun SettingsScreen(
 
                 Text(
                     text = "Einstellungen",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = getQuicksandFontFamily(),
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Normal,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
                         color = textPrimary
                     )
                 )
@@ -228,7 +226,7 @@ fun SettingsScreen(
             CategoryHeader(title = "Unterricht & Kurse", color = categoryHeader)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -249,7 +247,7 @@ fun SettingsScreen(
             CategoryHeader(title = "Schulweg & Mobilität", color = categoryHeader)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -331,7 +329,7 @@ fun SettingsScreen(
             CategoryHeader(title = "Benachrichtigungen", color = categoryHeader)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -418,7 +416,7 @@ fun SettingsScreen(
             CategoryHeader(title = "Sicherheit & Konto", color = categoryHeader)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -474,7 +472,7 @@ fun SettingsScreen(
             CategoryHeader(title = "Darstellung", color = categoryHeader)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -545,7 +543,7 @@ fun SettingsScreen(
             CategoryHeader(title = "App & Updates", color = categoryHeader)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {

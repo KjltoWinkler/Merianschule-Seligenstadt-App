@@ -38,6 +38,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import de.kjltowinkler.msapp.theme.ExpressiveMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -229,26 +230,26 @@ fun AppSwitch(
 
     val trackColor by animateColorAsState(
         targetValue = if (checked) colors.checkedTrackColor else colors.uncheckedTrackColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = ExpressiveMotion.effectsDefault(),
         label = "trackColor"
     )
 
     val thumbColor by animateColorAsState(
         targetValue = if (checked) colors.checkedThumbColor else colors.uncheckedThumbColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = ExpressiveMotion.effectsDefault(),
         label = "thumbColor"
     )
 
     val iconColor by animateColorAsState(
         targetValue = if (checked) colors.checkedIconColor else colors.uncheckedIconColor,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = ExpressiveMotion.effectsFast(),
         label = "iconColor"
     )
 
     val maxOffset = trackWidth - thumbSize - (padding * 2)
     val thumbOffsetFraction by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = ExpressiveMotion.spatialFast(),
         label = "thumbOffset"
     )
 

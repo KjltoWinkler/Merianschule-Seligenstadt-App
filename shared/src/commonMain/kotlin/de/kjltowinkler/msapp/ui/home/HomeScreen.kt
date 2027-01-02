@@ -120,6 +120,8 @@ fun HomeScreen(
         } else {
             MobileHomeScreen(
                 accountName = accountName,
+                className = className,
+                schoolType = schoolType,
                 avatarType = avatarType,
                 avatarColorHex = avatarColorHex,
                 avatarUrl = avatarUrl,
@@ -163,6 +165,8 @@ fun HomeScreen(
 @Composable
 fun MobileHomeScreen(
     accountName: String = "Sebastian Wagner",
+    className: String = "9aR",
+    schoolType: String = "Realschule",
     avatarType: String = "initials",
     avatarColorHex: Long = 0xFF395A3CL,
     avatarUrl: String? = null,
@@ -547,7 +551,7 @@ fun MobileHomeScreen(
                                 state = startseitePullState,
                                 modifier = Modifier.fillMaxSize(),
                                 indicator = {
-                                    PullToRefreshDefaults.Indicator(
+                                    PullToRefreshDefaults.LoadingIndicator(
                                         state = startseitePullState,
                                         isRefreshing = isStartseiteRefreshing,
                                         modifier = Modifier.align(Alignment.TopCenter),
@@ -576,58 +580,171 @@ fun MobileHomeScreen(
                                             de.kjltowinkler.msapp.ui.components.AppLoadingIndicator()
                                         }
                                     } else {
+                                        val effectiveClass = de.kjltowinkler.msapp.data.timetable.TimetableRepository.getEffectiveUserClass(className)
+                                        val targetDay = remember { de.kjltowinkler.msapp.data.timetable.getInitialTimetableDay() }
+                                        val lessonsForTargetDay = de.kjltowinkler.msapp.data.timetable.TimetableRepository.getLessonsForDay(targetDay)
+                                        val allSubstitutions = remember(isStartseiteRefreshing) {
+                                            de.kjltowinkler.msapp.data.substitution.SubstitutionRepository.getInitialOrCachedEntries()
+                                        }
+                                        val mySubstitutions = remember(allSubstitutions, effectiveClass) {
+                                            val cleanClass = effectiveClass.replace(" ", "").lowercase()
+                                            val filtered = allSubstitutions.filter { entry ->
+                                                entry.className.replace(" ", "").lowercase().contains(cleanClass)
+                                            }
+                                            if (filtered.isNotEmpty()) filtered else allSubstitutions
+                                        }
+                                        val cancellationCount = remember(mySubstitutions) {
+                                            mySubstitutions.count { it.type.contains("Entfall", ignoreCase = true) }
+                                        }
+                                        val openTasks = de.kjltowinkler.msapp.data.task.TasksRepository.tasks.filter { !it.isCompleted }
+                                        val todayIso = remember { de.kjltowinkler.msapp.data.task.getTodayDate().toIsoString() }
+                                        val upcomingExams = de.kjltowinkler.msapp.data.exam.ExamsRepository.exams.filter { exam ->
+                                            !exam.isArchived && exam.date.isNotBlank() && exam.date >= todayIso
+                                        }
+
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .verticalScroll(rememberScrollState())
-                                                .padding(bottom = 32.dp),
+                                                .padding(top = 8.dp, bottom = 96.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            // 1. "Das ist neu" Header mit "Alle anzeigen" Button
+                                            // 1. Expressive Hero Greeting & Decorative Cookie8 Badge
+                                            ExpressiveHeroGreeting(
+                                                accountName = accountName,
+                                                className = className,
+                                                schoolType = schoolType,
+                                                onBadgeClick = { showNeuigkeitenScreen = true }
+                                            )
+
+                                            Spacer(modifier = Modifier.height(18.dp))
+
+                                            // 2. Quick-Access Expressive Shape Strip
+                                            ExpressiveQuickActionStrip(
+                                                substitutionCount = mySubstitutions.size,
+                                                openTaskCount = openTasks.size,
+                                                upcomingExamCount = upcomingExams.size,
+                                                onOpenTimetable = { selectedTab = 1 },
+                                                onOpenSubstitutions = { selectedTab = 2 },
+                                                onOpenTasks = { selectedTab = 3 },
+                                                onOpenExams = { selectedTab = 4 },
+                                                onOpenNews = { showNeuigkeitenScreen = true }
+                                            )
+
+                                            Spacer(modifier = Modifier.height(18.dp))
+
+                                            // 3. Asymmetric Hero Bento Row (Next Lesson + Substitutions)
+                                            ExpressiveHeroBentoRow(
+                                                lessonsToday = lessonsForTargetDay,
+                                                targetDay = targetDay,
+                                                substitutionsCount = mySubstitutions.size,
+                                                cancellationCount = cancellationCount,
+                                                onOpenTimetable = { selectedTab = 1 },
+                                                onOpenSubstitutions = { selectedTab = 2 }
+                                            )
+
+                                            Spacer(modifier = Modifier.height(20.dp))
+
+                                            // 4. "Das ist neu" Editorial Header + Expressive Carousel
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(start = 20.dp, end = 20.dp, top = 6.dp),
+                                                    .padding(start = 20.dp, end = 16.dp),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(
-                                                    text = "Das ist neu",
-                                                    fontFamily = getQuicksandFontFamily(),
-                                                    fontSize = 18.sp,
-                                                    fontWeight = FontWeight.Normal,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                TextButton(
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Das ist neu",
+                                                        style = MaterialTheme.typography.titleLarge.copy(
+                                                            fontWeight = FontWeight.Bold
+                                                        ),
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    if (newsList.isNotEmpty()) {
+                                                        Surface(
+                                                            shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.pill,
+                                                            color = MaterialTheme.colorScheme.tertiaryContainer
+                                                        ) {
+                                                            Text(
+                                                                text = newsList.size.toString(),
+                                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                                    fontWeight = FontWeight.Bold
+                                                                ),
+                                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                FilledTonalButton(
                                                     onClick = { showNeuigkeitenScreen = true },
-                                                    modifier = Modifier.handCursor()
+                                                    shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.pill,
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                    modifier = Modifier
+                                                        .height(32.dp)
+                                                        .handCursor(),
+                                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        contentColor = MaterialTheme.colorScheme.onSurface
+                                                    )
                                                 ) {
                                                     Text(
                                                         text = "Alle anzeigen",
-                                                        fontSize = 13.sp,
-                                                        color = MaterialTheme.colorScheme.primary
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
                                                     )
-                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Spacer(modifier = Modifier.width(2.dp))
                                                     Icon(
                                                         painter = painterResource(Res.drawable.ic_chevron_right),
                                                         contentDescription = null,
-                                                        modifier = Modifier.size(16.dp),
-                                                        tint = MaterialTheme.colorScheme.primary
+                                                        modifier = Modifier.size(14.dp)
                                                     )
                                                 }
                                             }
 
-                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(10.dp))
 
-                                            // 2. Das Carousel unter dem "Das ist neu" Header
                                             StartseiteCarousel(
                                                 newsItems = newsList,
                                                 onItemClick = { item -> selectedArticleItem = item }
                                             )
 
-                                            Spacer(modifier = Modifier.height(16.dp))
+                                            Spacer(modifier = Modifier.height(18.dp))
 
-                                            // 3. Schulweg-Karte (Mapbox + Live-Bus & Weckzeit), wenn aktiviert
+                                            // 5. Grouped Vertretungsplan Preview
+                                            if (mySubstitutions.isNotEmpty()) {
+                                                ExpressiveSubstitutionPreviewSection(
+                                                    entries = mySubstitutions,
+                                                    onEntryClick = { entry ->
+                                                        highlightedSubstitutionEntryId = entry.id
+                                                        selectedTab = 2
+                                                    },
+                                                    onSeeAllClick = { selectedTab = 2 }
+                                                )
+                                                Spacer(modifier = Modifier.height(14.dp))
+                                            }
+
+                                            // 6. Grouped Upcoming Tasks & Next Exam Preview
+                                            if (openTasks.isNotEmpty() || upcomingExams.isNotEmpty()) {
+                                                ExpressiveTasksAndExamsSection(
+                                                    openTasks = openTasks,
+                                                    upcomingExam = upcomingExams.firstOrNull(),
+                                                    onTaskClick = { task ->
+                                                        highlightedTaskId = task.id
+                                                        selectedTab = 3
+                                                    },
+                                                    onExamClick = { selectedTab = 4 },
+                                                    onSeeAllTasksClick = { selectedTab = 3 }
+                                                )
+                                                Spacer(modifier = Modifier.height(14.dp))
+                                            }
+
+                                            // 7. Schulweg-Karte (Mapbox + Live-Bus & Weckzeit), wenn aktiviert
                                             if (schoolWayEnabled) {
                                                 SchoolWayMapCard(
                                                     useMaterialYou = useMaterialYou,
@@ -960,7 +1077,7 @@ fun MobileHomeScreen(
                                 },
                                 containerColor = fabContainerColor,
                                 contentColor = fabContentColor,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.squircle,
                                 modifier = Modifier
                                     .padding(16.dp)
                                     .handCursor()

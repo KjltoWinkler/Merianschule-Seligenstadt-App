@@ -442,7 +442,7 @@ fun TasksScreen(
                     .weight(1f)
                     .padding(horizontal = 14.dp),
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    PullToRefreshDefaults.LoadingIndicator(
                         state = pullToRefreshState,
                         isRefreshing = isRefreshing,
                         modifier = Modifier.align(Alignment.TopCenter),
@@ -1681,8 +1681,8 @@ private fun ActiveTaskRowItem(
     }
 
     val rowBgColor by animateColorAsState(
-        targetValue = if (isHighlighted) colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        targetValue = if (isHighlighted) colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = de.kjltowinkler.msapp.theme.ExpressiveMotion.effectsDefault(),
         label = "TaskRowBgColor"
     )
 
@@ -1690,9 +1690,9 @@ private fun ActiveTaskRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .bringIntoViewRequester(bringIntoViewRequester)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(rowBgColor)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import de.kjltowinkler.msapp.data.exam.ExamItem
 import de.kjltowinkler.msapp.data.exam.ExamsRepository
 import de.kjltowinkler.msapp.data.task.getTodayDate
+import de.kjltowinkler.msapp.theme.ExpressiveShapes
+import de.kjltowinkler.msapp.theme.expressivePressScale
 import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
 import de.kjltowinkler.msapp.theme.screenCardContainerColor
 import de.kjltowinkler.msapp.ui.components.AppSnackbarManager
@@ -309,7 +311,7 @@ fun ExamsScreen(
                 state = pullToRefreshState,
                 modifier = Modifier.fillMaxSize(),
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    PullToRefreshDefaults.LoadingIndicator(
                         state = pullToRefreshState,
                         isRefreshing = isRefreshing,
                         modifier = Modifier.align(Alignment.TopCenter),
@@ -754,6 +756,7 @@ private fun ExamItemCard(
         modifier = Modifier
             .fillMaxWidth()
             .wrapContentHeight()
+            .expressivePressScale(0.98f)
             .handCursor()
             .clickable { onClick() },
         shape = shape,
@@ -765,43 +768,78 @@ private fun ExamItemCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
-                // Zeile 1: Kopfzeile (Klasse - Fach) & Countdown-Badge oben rechts (wie im Stundenplan)
+                // Zeile 1: Expressive Arch-Badge + Kopfzeile (Fach / Klasse) & Countdown-Pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val headerTitle = buildString {
-                        if (exam.targetClass.isNotBlank()) {
-                            append("${exam.targetClass} - ")
-                        }
-                        append(exam.subject.ifBlank { exam.title })
+                    val iconContainerBg = when {
+                        exam.grade.isNotBlank() -> MaterialTheme.colorScheme.secondaryContainer
+                        isUrgent -> MaterialTheme.colorScheme.errorContainer
+                        else -> MaterialTheme.colorScheme.tertiaryContainer
                     }
-                    Text(
-                        text = headerTitle,
-                        fontFamily = getQuicksandFontFamily(),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = primaryTextColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    val iconContainerFg = when {
+                        exam.grade.isNotBlank() -> MaterialTheme.colorScheme.onSecondaryContainer
+                        isUrgent -> MaterialTheme.colorScheme.onErrorContainer
+                        else -> MaterialTheme.colorScheme.onTertiaryContainer
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f, fill = false)
-                    )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(ExpressiveShapes.Arch)
+                                .background(iconContainerBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_school),
+                                contentDescription = null,
+                                tint = iconContainerFg,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                            Text(
+                                text = exam.subject.ifBlank { exam.title },
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = primaryTextColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (exam.targetClass.isNotBlank()) {
+                                Text(
+                                    text = exam.targetClass,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = secondaryTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
                 if (exam.grade.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.9f),
+                        shape = ExpressiveShapes.pill,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier
                             .handCursor()
                             .clickable { onQuickGrade() }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -809,34 +847,33 @@ private fun ExamItemCard(
                                 painter = painterResource(Res.drawable.ic_school),
                                 contentDescription = "Note ${exam.grade}",
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = "Note: ${exam.grade.trim()}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
                 } else {
                     val badgeBg = if (isUrgent) {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                        MaterialTheme.colorScheme.errorContainer
                     } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                        MaterialTheme.colorScheme.tertiaryContainer
                     }
                     val badgeTint = if (isUrgent) {
                         MaterialTheme.colorScheme.onErrorContainer
                     } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
+                        MaterialTheme.colorScheme.onTertiaryContainer
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = ExpressiveShapes.pill,
                         color = badgeBg
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -844,12 +881,11 @@ private fun ExamItemCard(
                                 painter = painterResource(Res.drawable.ic_event_upcoming),
                                 contentDescription = countdownLabel,
                                 tint = badgeTint,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = countdownLabel,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = badgeTint
                             )
                         }

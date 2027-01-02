@@ -1,16 +1,1 @@
-[
-    {
-        "id": "test_sub_1",
-        "date": "2026-10-25",
-        "dayLabel": "Freitag, 25. Oktober",
-        "period": "1. Std",
-        "subject": "Physik",
-        "className": "09AR",
-        "type": "Entfall",
-        "details": "Lehrer krank",
-        "roomInfo": "Freistunde",
-        "time": "07:45",
-        "isNew": false,
-        "isMarked": false
-    }
-]
+[{"id":"test_sub_1","date":"2026-10-25","dayLabel":"Freitag, 25. Oktober","period":"1. Std","subject":"Physik","className":"09AR","type":"Entfall","details":"Lehrer krank","roomInfo":"Freistunde","time":"07:45","isNew":false,"isMarked":false}]

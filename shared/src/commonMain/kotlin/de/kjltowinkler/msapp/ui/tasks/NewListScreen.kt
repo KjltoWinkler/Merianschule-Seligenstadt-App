@@ -99,9 +99,9 @@ fun NewListScreen(
 
                 Text(
                     text = "Neue Liste erstellen",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    fontFamily = getQuicksandFontFamily(),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = textPrimary
                 )
 

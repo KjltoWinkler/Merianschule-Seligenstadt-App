@@ -3341,6 +3341,26 @@
       return res;
     }
 
+    async function parseApiJson(res) {
+      const text = await res.text();
+      if (!text) return {};
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        const trimmed = text.trim();
+        if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
+          return {
+            success: false,
+            message: `Server antwortete mit HTML statt JSON (HTTP ${res.status}). Bitte prüfe die Schulportal-Zugangsdaten oder ob der Server aktuell erreichbar ist.`
+          };
+        }
+        return {
+          success: false,
+          message: trimmed.slice(0, 200) || `Ungültige Server-Antwort (HTTP ${res.status}).`
+        };
+      }
+    }
+
     // --- Multi-Schul-Verwaltung ---
     function escapeHtmlSchool(str) {
       return String(str || '')
@@ -4280,7 +4300,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id, className, schoolId, username, password })
         });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (res.ok) {
           document.getElementById('spAccountDialog').close();
           showToast(data.message || 'Klassen-Zugang gespeichert!');
@@ -4300,7 +4320,7 @@
       try {
         showToast('Synchronisiere Klasse...');
         const res = await apiFetch(`/api/admin/schulportal/accounts/${accountId}/sync`, { method: 'POST' });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (res.ok) {
           showToast(data.message || 'Klasse synchronisiert!');
           loadSchulportalStatus();
@@ -4318,7 +4338,7 @@
       if (!confirm(`Schulportal-Zugang für Klasse "${className}" wirklich löschen?`)) return;
       try {
         const res = await apiFetch(`/api/admin/schulportal/accounts/${accountId}`, { method: 'DELETE' });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (res.ok) {
           showToast(data.message || 'Zugang gelöscht.');
           loadSchulportalStatus();
@@ -4358,7 +4378,7 @@
             autoSyncEnabled: autoSync
           })
         });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (res.ok) {
           document.getElementById('editSchulportalDialog').close();
           showToast(data.message || 'Sync-Einstellungen gespeichert!');
@@ -4379,7 +4399,7 @@
       try {
         showToast('Synchronisiere mit Schulportal Hessen...');
         const res = await apiFetch('/api/admin/schulportal/sync', { method: 'POST' });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (res.ok) {
           showToast(data.message || 'Schulportal erfolgreich synchronisiert!');
           loadSchulportalStatus();
@@ -4482,7 +4502,6 @@
     }
 
     function openAddSubstitutionDialog() {
-      document.getElementById('addSubstitutionForm').reset();
       const todayIso = new Date().toISOString().split('T')[0];
       document.getElementById('subInputDate').value = todayIso;
       document.getElementById('subInputDayLabel').value = 'Heute';
@@ -4533,7 +4552,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(entry)
         });
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (res.ok) {
           document.getElementById('addSubstitutionDialog').close();
           showToast('Vertretungseintrag erfolgreich gespeichert!');

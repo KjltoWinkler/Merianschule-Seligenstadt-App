@@ -134,8 +134,9 @@ fun OnboardingWelcomeScreen(
                 text = "Willkommen in deiner\nneuen Schulapp!",
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontSize = 36.sp,
-                    lineHeight = 44.sp,
-                    fontWeight = FontWeight.Medium
+                    lineHeight = 42.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
                 ),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.fillMaxWidth()

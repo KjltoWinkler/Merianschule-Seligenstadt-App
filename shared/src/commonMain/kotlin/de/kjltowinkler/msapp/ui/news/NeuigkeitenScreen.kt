@@ -49,7 +49,7 @@ import org.jetbrains.compose.resources.painterResource
  * - `FigmaDesigns/mobile/neuigkeiten#few.png`
  * - `FigmaDesigns/mobile/neuigkeiten#fewup.png`
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NeuigkeitenScreen(
     onBackClicked: () -> Unit,
@@ -134,7 +134,7 @@ fun NeuigkeitenScreen(
                     state = pullState,
                     modifier = Modifier.fillMaxSize(),
                     indicator = {
-                        PullToRefreshDefaults.Indicator(
+                        PullToRefreshDefaults.LoadingIndicator(
                             state = pullState,
                             isRefreshing = isLoading,
                             modifier = Modifier
@@ -606,7 +606,7 @@ private fun FeaturedNewsCard(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer
 
     Card(
         shape = cardShape,
@@ -646,10 +646,10 @@ private fun FeaturedNewsCard(
             ) {
                 Text(
                     text = item.title,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
@@ -679,7 +679,7 @@ private fun CompactNewsCard(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = de.kjltowinkler.msapp.theme.ExpressiveShapes.squircle
 
     Card(
         shape = cardShape,
@@ -702,19 +702,19 @@ private fun CompactNewsCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Icon-Badge links mit abgerundeter Form
+            // Expressive Cookie8 Icon-Badge links
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .size(50.dp)
+                    .clip(de.kjltowinkler.msapp.theme.ExpressiveShapes.Cookie8)
+                    .background(MaterialTheme.colorScheme.tertiaryContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_tag_label),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
-                    modifier = Modifier.size(24.dp)
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(22.dp)
                 )
             }
 

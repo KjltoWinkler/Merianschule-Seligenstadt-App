@@ -16,6 +16,8 @@
 
 package de.kjltowinkler.msapp.ui.home
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.kjltowinkler.msapp.data.news.NewsItem
 import de.kjltowinkler.msapp.data.news.NewsType
+import de.kjltowinkler.msapp.theme.ExpressiveMotion
+import de.kjltowinkler.msapp.theme.ExpressiveShapes
 import de.kjltowinkler.msapp.ui.components.handCursor
 import kotlin.math.roundToInt
 import de.kjltowinkler.msapp.ui.news.NewsImageView
@@ -198,23 +202,31 @@ fun StartseiteCarousel(
                                 (windowStart + visibleCount < total && offset == visibleCount - 1)
                             )
                         val dotHeight = if (isEdgeOverflow) 4.dp else 6.dp
-                        val dotWidth = when {
-                            isSelected -> 18.dp
+                        val targetDotWidth = when {
+                            isSelected -> 22.dp
                             isEdgeOverflow -> 4.dp
                             else -> 6.dp
                         }
+                        val dotWidth by animateDpAsState(
+                            targetValue = targetDotWidth,
+                            animationSpec = ExpressiveMotion.spatialFast(),
+                            label = "CarouselDotWidth"
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (isEdgeOverflow) 0.18f else 0.28f
+                            ),
+                            animationSpec = ExpressiveMotion.effectsDefault(),
+                            label = "CarouselDotColor"
+                        )
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 3.dp)
                                 .height(dotHeight)
                                 .width(dotWidth)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = if (isEdgeOverflow) 0.18f else 0.25f
-                                    )
-                                )
+                                .clip(ExpressiveShapes.pill)
+                                .background(dotColor)
                         )
                     }
                 }
@@ -282,16 +294,26 @@ fun StartseiteCarouselCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(bottom = 4.dp)
                 ) {
+                    val tagContainerColor = when (item.type) {
+                        NewsType.EVENT -> MaterialTheme.colorScheme.tertiaryContainer
+                        NewsType.ANNOUNCEMENT -> MaterialTheme.colorScheme.errorContainer
+                        NewsType.NEWS -> MaterialTheme.colorScheme.primaryContainer
+                    }
+                    val tagContentColor = when (item.type) {
+                        NewsType.EVENT -> MaterialTheme.colorScheme.onTertiaryContainer
+                        NewsType.ANNOUNCEMENT -> MaterialTheme.colorScheme.onErrorContainer
+                        NewsType.NEWS -> MaterialTheme.colorScheme.onPrimaryContainer
+                    }
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
+                        shape = ExpressiveShapes.pill,
+                        color = tagContainerColor
                     ) {
                         Text(
                             text = tagText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            color = tagContentColor,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
 

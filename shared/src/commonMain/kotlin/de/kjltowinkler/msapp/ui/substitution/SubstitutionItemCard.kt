@@ -1,8 +1,7 @@
 package de.kjltowinkler.msapp.ui.substitution
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.kjltowinkler.msapp.data.substitution.SubstitutionEntry
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
-import de.kjltowinkler.msapp.theme.getQuicksandFontFamily
+import de.kjltowinkler.msapp.theme.ExpressiveMotion
+import de.kjltowinkler.msapp.theme.ExpressiveShapes
+import de.kjltowinkler.msapp.theme.expressivePressScale
 import de.kjltowinkler.msapp.ui.components.handCursor
 import kotlinx.coroutines.delay
 import merianschuleseligenstadtapp.shared.generated.resources.Res
@@ -71,7 +73,7 @@ fun SubstitutionItemCard(
 
     val cardBg by animateColorAsState(
         targetValue = if (isHighlighted) highlightTargetColor else defaultContainerColor,
-        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        animationSpec = ExpressiveMotion.effectsDefault(),
         label = "SubstitutionCardBg"
     )
 
@@ -79,6 +81,7 @@ fun SubstitutionItemCard(
         modifier = modifier
             .fillMaxWidth()
             .wrapContentHeight()
+            .expressivePressScale(0.98f)
             .bringIntoViewRequester(bringIntoViewRequester)
             .handCursor()
             .clickable { onClick() },
@@ -113,74 +116,108 @@ private fun SubstitutionEntryBlock(
     val secondaryTextColor = MaterialTheme.colorScheme.onSurfaceVariant
     val accentColor = MaterialTheme.colorScheme.primary
 
+    val isCancellation = entry.type.equals("Entfall", ignoreCase = true)
+    val badgeBg = if (isCancellation) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.tertiaryContainer
+    }
+    val badgeTint = if (isCancellation) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onTertiaryContainer
+    }
+    val starScale by animateFloatAsState(
+        targetValue = if (entry.isMarked) 1.18f else 1f,
+        animationSpec = ExpressiveMotion.spatialFast(),
+        label = "SubstitutionStarScale"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
-        // Zeile 1: Kopfzeile (Stunde - Fach - Klasse) & Status-Badge
+        // Zeile 1: Expressive Period-Badge + Kopfzeile (Fach · Klasse) & Status-Pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val headerTitle = buildString {
-                append(entry.period)
-                if (entry.subject.isNotBlank()) append(" - ${entry.subject}")
-                if (entry.className.isNotBlank()) append(" - ${entry.className}")
-            }
-            Text(
-                text = headerTitle,
-                fontFamily = getQuicksandFontFamily(),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Normal,
-                color = primaryTextColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f, fill = false)
-            )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(if (isCancellation) ExpressiveShapes.Cookie8 else ExpressiveShapes.squircle)
+                        .background(badgeBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = entry.period.filter { it.isDigit() }.ifBlank { "!" },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = badgeTint
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = entry.subject.ifBlank { entry.period },
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = primaryTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val metaText = listOfNotNull(
+                        entry.period.takeIf { it.isNotBlank() && entry.subject.isNotBlank() },
+                        entry.className.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+                    if (metaText.isNotBlank()) {
+                        Text(
+                            text = metaText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = secondaryTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // Status-Badge (Typ des Eintrags, wie im Stundenplan) & Neu-Indikator
+            // Status-Pill (Typ des Eintrags) & Neu-Indikator
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val badgeLabel = entry.type.ifBlank { entry.time }
                 if (badgeLabel.isNotBlank()) {
-                    val isCancellation = entry.type.equals("Entfall", ignoreCase = true)
-                    val badgeBg = if (isCancellation) {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.90f)
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
-                    }
-                    val badgeTint = if (isCancellation) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = ExpressiveShapes.pill,
                         color = badgeBg
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_nav_event_note),
                                 contentDescription = badgeLabel,
                                 tint = badgeTint,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
                                 text = badgeLabel,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = badgeTint
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = badgeTint,
+                                maxLines = 1
                             )
                         }
                     }
@@ -189,7 +226,7 @@ private fun SubstitutionEntryBlock(
                 if (entry.isNew) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
                             .background(accentColor)
                     )
@@ -203,8 +240,10 @@ private fun SubstitutionEntryBlock(
         val formattedDetails = TimetableRepository.formatDetailsWithTeacherNames(entry.details)
         Text(
             text = formattedDetails,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Normal,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            ),
             color = primaryTextColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -220,8 +259,7 @@ private fun SubstitutionEntryBlock(
         ) {
             Text(
                 text = entry.roomInfo,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Normal,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
                 color = secondaryTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -230,10 +268,15 @@ private fun SubstitutionEntryBlock(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Stern Markierungs-Button
+            // Stern Markierungs-Button mit Spring-Skalierung
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(28.dp)
+                    .graphicsLayer {
+                        scaleX = starScale
+                        scaleY = starScale
+                    }
+                    .clip(CircleShape)
                     .handCursor()
                     .clickable { onToggleMark(entry) },
                 contentAlignment = Alignment.Center

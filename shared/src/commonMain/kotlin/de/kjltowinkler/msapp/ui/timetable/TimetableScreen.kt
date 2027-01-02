@@ -42,8 +42,10 @@ import de.kjltowinkler.msapp.data.timetable.TimetableDay
 import de.kjltowinkler.msapp.data.timetable.TimetableLesson
 import de.kjltowinkler.msapp.data.timetable.TimetableRepository
 import de.kjltowinkler.msapp.data.timetable.getInitialTimetableDay
+import de.kjltowinkler.msapp.theme.ExpressiveShapes
 import de.kjltowinkler.msapp.theme.FigmaLinkGreen
 import de.kjltowinkler.msapp.theme.FigmaPrimaryDark
+import de.kjltowinkler.msapp.theme.expressivePressScale
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -263,7 +265,7 @@ fun TimetableScreen(
                     state = pagePullToRefreshState,
                     modifier = Modifier.fillMaxSize(),
                     indicator = {
-                        PullToRefreshDefaults.Indicator(
+                        PullToRefreshDefaults.LoadingIndicator(
                             state = pagePullToRefreshState,
                             isRefreshing = isRefreshing,
                             modifier = Modifier.align(Alignment.TopCenter),
@@ -465,10 +467,11 @@ fun TimetableLessonCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .expressivePressScale(0.98f)
+            .clip(ExpressiveShapes.sectionContainer)
             .handCursor()
             .clickable(onClick = onCardClick),
-        shape = RoundedCornerShape(20.dp),
+        shape = ExpressiveShapes.sectionContainer,
         colors = CardDefaults.cardColors(
             containerColor = de.kjltowinkler.msapp.theme.screenCardContainerColor()
         ),
@@ -503,8 +506,8 @@ fun TimetableDoubleLessonCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
+            .clip(de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer),
+        shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
         colors = CardDefaults.cardColors(
             containerColor = de.kjltowinkler.msapp.theme.screenCardContainerColor()
         ),
@@ -611,18 +614,18 @@ private fun TimetableLessonBlock(
 
             if (matchingSubstitution != null) {
                 val badgeBg = if (isCancellation) {
-                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                    MaterialTheme.colorScheme.errorContainer
                 } else {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                    MaterialTheme.colorScheme.tertiaryContainer
                 }
                 val badgeTint = if (isCancellation) {
                     MaterialTheme.colorScheme.onErrorContainer
                 } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                    MaterialTheme.colorScheme.onTertiaryContainer
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.pill,
                     color = badgeBg,
                     modifier = Modifier
                         .handCursor()
@@ -658,7 +661,7 @@ private fun TimetableLessonBlock(
         Text(
             text = resolvedSubject,
             style = MaterialTheme.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Bold,
                 color = if (isCancellation) effectiveErrorColor else primaryTextColor,
                 fontSize = 22.sp,
                 textDecoration = if (isCancellation) TextDecoration.LineThrough else TextDecoration.None

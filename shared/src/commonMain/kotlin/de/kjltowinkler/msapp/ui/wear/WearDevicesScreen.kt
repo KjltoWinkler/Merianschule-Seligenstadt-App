@@ -23,10 +23,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -69,7 +70,7 @@ import org.jetbrains.compose.resources.painterResource
  * Synchronisieren des Kontos, das Entfernen gekoppelter Uhren sowie das Koppeln
  * einer neuen Smartwatch.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WearDevicesScreen(
     onBackClicked: () -> Unit,
@@ -103,7 +104,9 @@ fun WearDevicesScreen(
                 title = {
                     Text(
                         text = "Smartwatch",
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        )
                     )
                 },
                 navigationIcon = {
@@ -188,10 +191,8 @@ fun WearDevicesScreen(
 
             if (isLoading) {
                 item(key = "loading") {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape)
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -199,7 +200,7 @@ fun WearDevicesScreen(
             if (!statusMessage.isNullOrBlank()) {
                 item(key = "status_banner") {
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.squircle,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {

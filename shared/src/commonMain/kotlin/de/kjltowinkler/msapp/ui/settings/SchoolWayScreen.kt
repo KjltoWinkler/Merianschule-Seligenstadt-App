@@ -152,10 +152,8 @@ fun SchoolWayScreen(
 
                 Text(
                     text = "Mein Schulweg",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = getQuicksandFontFamily(),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Normal,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
                         color = textPrimary
                     ),
                     modifier = Modifier.weight(1f)

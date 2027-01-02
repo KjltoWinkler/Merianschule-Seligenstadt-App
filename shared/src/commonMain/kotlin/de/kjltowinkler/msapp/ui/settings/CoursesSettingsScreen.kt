@@ -102,10 +102,8 @@ fun CoursesSettingsScreen(
 
                 Text(
                     text = "Meine Kurse",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = getQuicksandFontFamily(),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Normal,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Bold,
                         color = textPrimary
                     )
                 )
@@ -115,8 +113,8 @@ fun CoursesSettingsScreen(
 
             // --- INFO CARD ---
             Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
                 elevation = CardDefaults.cardElevation(0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -124,18 +122,26 @@ fun CoursesSettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_check),
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(de.kjltowinkler.msapp.theme.ExpressiveShapes.Cookie8)
+                            .background(MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_check),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(14.dp))
                     Text(
                         text = "Trage hier deine Kurse ein (z. B. Ethik oder Religion, WPU, 2. Fremdsprache). Vertretungen für fremde Kurse werden im Vertretungsplan automatisch ausgeblendet.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
-                        color = textSecondary
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
                 }
             }
@@ -146,7 +152,7 @@ fun CoursesSettingsScreen(
             SectionHeader(title = "Religion & Ethik", color = primaryColor)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -219,7 +225,7 @@ fun CoursesSettingsScreen(
             SectionHeader(title = "Wahlpflichtunterricht (WPU)", color = primaryColor)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -277,7 +283,7 @@ fun CoursesSettingsScreen(
             SectionHeader(title = "2. Fremdsprache", color = primaryColor)
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                 color = cardBackground,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -380,7 +386,7 @@ fun CoursesSettingsScreen(
                 }
             } else {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = de.kjltowinkler.msapp.theme.ExpressiveShapes.sectionContainer,
                     color = cardBackground,
                     modifier = Modifier.fillMaxWidth()
                 ) {

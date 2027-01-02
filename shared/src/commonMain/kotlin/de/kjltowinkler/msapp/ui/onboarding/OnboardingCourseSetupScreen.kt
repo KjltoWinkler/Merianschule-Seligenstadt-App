@@ -29,7 +29,7 @@ import org.jetbrains.compose.resources.painterResource
  * Mehrstufiger Setup-Assistent zur Kurseinrichtung (WPU, A/B-Woche, Ethik/Religion, 2. Fremdsprache).
  * Wird beim Einrichten der App angezeigt, wenn [SettingsRepository.settings.coursesSetupCompleted] false ist.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OnboardingCourseSetupScreen(
     userClassName: String = "9aR",
@@ -224,13 +224,11 @@ fun OnboardingCourseSetupScreen(
                 }
             }
 
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { (currentStep + 1) / 3f },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
-                    .height(6.dp)
-                    .clip(CircleShape)
             )
 
             Spacer(modifier = Modifier.height(12.dp))

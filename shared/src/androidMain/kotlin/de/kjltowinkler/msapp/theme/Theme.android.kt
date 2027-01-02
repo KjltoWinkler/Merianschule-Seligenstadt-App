@@ -69,6 +69,7 @@ actual fun AppTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
+            shapes = AppExpressiveShapes,
             content = content
         )
     }
